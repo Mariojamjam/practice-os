@@ -16,12 +16,16 @@ scripts and tests.
              ┌──────────▼──────────────── core/ ───────────────────┐
              │ kernel  (built from config; restored by image)      │
              │   │                                                 │
+             │   ├───────────────┐                                 │
+             │   ▼               ▼                                 │
+             │ security (auth, ACL, crypto, antivirus) (Stage 3)   │
+             │   │                                                 │
              │   ▼                                                 │
-             │ fs ─ alloc ─ diag                (Stage 1)          │
+             │ fs ─ alloc ─ diag                       (Stage 1)   │
              │   │  device.Device                                  │
              │   ▼                                                 │
              │ storage: hdd · ssd · raid ─ blockio · sched ─ disk  │
-             │                                   (Stage 2)         │
+             │                                         (Stage 2)   │
              └─────────────────────────────────────────────────────┘
 ```
 
@@ -32,6 +36,7 @@ scripts and tests.
 | `core/config` | Settings, embedded presets, YAML loading, validation |
 | `core/kernel` | Builds the device and file system from a config; flushes, inspects |
 | `core/image` | Saves and loads the whole state as versioned JSON |
+| `core/security` | User/kernel modes, authentication, ACLs, encryption at rest, integrity audit |
 | `core/storage/disk` | Fixed-size blocks holding real bytes |
 | `core/storage/device` | The `Device` interface everything above storage uses |
 | `core/storage/blockio` | I/O requests, queues, flush reports, RAID events |
@@ -52,8 +57,8 @@ scripts and tests.
 ## Dependency rules
 
 - `core` never imports `ui`.
-- Blocks depend only downwards: `kernel → fs → storage`. Future stages
-  follow the same rule (`process → memory → storage`, `security → fs`).
+- Blocks depend only downwards: `kernel → security → fs → storage`. Future stages
+  follow the same rule (`process → memory → storage`).
 - Inside a block, siblings share interfaces (`device.Device`,
   `blockio.Flusher`) rather than importing each other.
 - Only `core/kernel` knows every block and wires them together.
@@ -107,6 +112,27 @@ queue and reports how:
 The shell flushes when each command ends unless `io_defer` is on.
 Interfaces read the file system through `kernel.Inspect`, which mutes
 request recording, so drawing the state never changes it.
+
+## The security model
+
+The security subsystem enforces authentication, access rights, data protection,
+and block-level integrity auditing:
+
+- **Execution modes & privileges:** The system distinguishes between User Mode
+  (`MODO_USUARIO`) and Kernel Mode (`MODO_KERNEL` / root). Critical system operations
+  (e.g., `compact`, `set_alloc`, `fail_disk`, `rebuild`) require elevated kernel privileges.
+- **Identity & authentication:** Multiple users and groups are managed with salted
+  SHA-256 hashes (`salt:sha256(salt:password)`). Sessions authenticate via `login`
+  and reset to unprivileged guest or root via `logout`.
+- **Access control (ACL):** Files and directories carry ownership (`owner`, `group`)
+  and POSIX-style permissions (`rwxrwxrwx`, 000-777). Read, write, and execute
+  actions check Owner, Group, or Other permissions sequentially before allowing operations.
+- **Encryption at rest:** Files can be encrypted with AES-256-CTR using user keys
+  before their ciphertext is written to physical blocks.
+- **Integrity verification (Simulated Antivirus):** The system tracks legitimate
+  block writes via SHA-256 hashes. The antivirus scan walks all allocated files,
+  reads the underlying physical disk blocks, compares their real hash against the official
+  registry to detect unauthorized direct block tampering, and scans payloads for malicious signatures.
 
 ## State images
 

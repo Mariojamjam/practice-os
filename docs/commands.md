@@ -34,6 +34,12 @@ With the Stage 2 setup (RAID 5 of 3 HDDs, SSTF, I/O trace on):
 practice-os --preset stage2
 ```
 
+With the Stage 3 setup (single HDD, 16 blocks, indexed allocation, security):
+
+```
+practice-os --preset stage3
+```
+
 Run a few commands and print a transcript:
 
 ```
@@ -162,6 +168,25 @@ practice-os --image session.json -c 'cat /kept/f; raid_status'
 
 The second run starts from the saved state, failed disk included.
 
+### Authentication and ACL verification
+
+```
+practice-os --preset stage3 -c 'groupadd devs; useradd carlos --group devs --password 123; mkdir /sistema; create /sistema/config.sys "root_secret"; chmod 750 /sistema/config.sys; login --user carlos --password 123; read_file /sistema/config.sys'
+```
+
+`carlos` logs in under user mode (`MODO_USUARIO`). Reading `/sistema/config.sys`
+(mode `750`, owned by `root:admin`) is blocked by the ACL security check.
+
+### Encryption at rest and antivirus scan
+
+```
+practice-os --preset stage3 -c 'useradd carlos --password 123; mkdir /home; mkdir /home/carlos; create /home/carlos/segredo.txt "meus segredos"; encrypt_file /home/carlos/segredo.txt --key "MinhaChave123"; mkdir /sistema; mkdir /sistema/logs; create /sistema/logs/app.log "sistema ok"; corrupt_block 6 "BAD DATA"; antivirus_scan /'
+```
+
+The file is encrypted with AES-256-CTR and written to physical blocks.
+`antivirus_scan` verifies block integrity hashes against official writes,
+reporting the encrypted file as intact and alerting on unauthorized block tampering.
+
 ## Simulator command reference
 
 Paths can be absolute (`/a/b`) or relative to the working directory
@@ -247,6 +272,36 @@ sched --queue 98,183,37,122,14 --head 53 --alg sstf
 fail_disk 2
 ```
 
+### Security and identity
+
+| Command | Description |
+|---|---|
+| `login --user NAME [--password PASS]` | Authenticate as user NAME |
+| `logout` | Log out to guest mode |
+| `whoami` | Show current user, group, and execution mode |
+| `useradd NAME [--group GROUP] [--password PASS]` | Create a user (Kernel mode only) |
+| `groupadd NAME` | Create a user group (Kernel mode only) |
+| `chmod MODE PATH` | Change permissions (e.g. `750` or `rwxr-x---`) |
+| `chown OWNER[:GROUP] PATH` | Change file owner and group (Kernel mode only) |
+| `encrypt_file PATH --key KEY` | Encrypt file content at rest on disk with AES-256-CTR |
+| `decrypt_file PATH --key KEY` | Decrypt file content at rest on disk |
+| `antivirus_scan [PATH]` | Scan files for block tampering and malicious signatures |
+| `corrupt_block BLOCK [DATA]` | Directly tamper with a physical block |
+| `corrupt_file PATH [DATA]` | Directly tamper with a file's physical blocks |
+| `sec_status` | Show security subsystem status, active user and execution mode |
+
+```
+login --user carlos --password 123
+```
+
+```
+encrypt_file /home/carlos/segredo.txt --key "MinhaChave123"
+```
+
+```
+antivirus_scan /
+```
+
 ## Flags
 
 Flags go before or after the subcommand and override the configuration
@@ -254,7 +309,7 @@ file (`./practice-os.yaml` or `--config FILE`).
 
 | Flag | Values |
 |---|---|
-| `--preset` | `stage1`, `stage2` |
+| `--preset` | `stage1`, `stage2`, `stage3` |
 | `--config` | a YAML file; see `practice-os.example.yaml` |
 | `--image` | a state file: loaded if it exists, saved when the session ends |
 | `--block-size` | `512B` … `64KB`, a power of two |

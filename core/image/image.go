@@ -15,6 +15,7 @@ import (
 	"github.com/Mariojamjam/practice-os/core/config"
 	"github.com/Mariojamjam/practice-os/core/fs"
 	"github.com/Mariojamjam/practice-os/core/kernel"
+	"github.com/Mariojamjam/practice-os/core/security"
 	"github.com/Mariojamjam/practice-os/core/storage/device"
 	"github.com/Mariojamjam/practice-os/core/storage/hdd"
 	"github.com/Mariojamjam/practice-os/core/storage/raid"
@@ -29,12 +30,13 @@ var ErrInvalid = errors.New("invalid state image")
 
 // Image is the JSON document.
 type Image struct {
-	Version int           `json:"version"`
-	Config  config.Config `json:"config"`
-	Defer   bool          `json:"defer"`
-	Trace   bool          `json:"trace"`
-	FS      fs.State      `json:"fs"`
-	Device  Device        `json:"device"`
+	Version  int             `json:"version"`
+	Config   config.Config   `json:"config"`
+	Defer    bool            `json:"defer"`
+	Trace    bool            `json:"trace"`
+	FS       fs.State        `json:"fs"`
+	Device   Device          `json:"device"`
+	Security *security.State `json:"security,omitempty"`
 }
 
 // Device is the saved state of one device; a RAID holds its disks.
@@ -52,9 +54,14 @@ func Save(k *kernel.Kernel, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	var secState *security.State
+	if k.Security != nil {
+		st := k.Security.State()
+		secState = &st
+	}
 	img := Image{
 		Version: Version, Config: k.Config, Defer: k.Defer, Trace: k.Trace,
-		FS: k.FS.State(), Device: dev,
+		FS: k.FS.State(), Device: dev, Security: secState,
 	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", " ")
@@ -84,6 +91,9 @@ func Load(r io.Reader) (*kernel.Kernel, error) {
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
+	if img.Security != nil && k.Security != nil {
+		k.Security.LoadState(*img.Security)
 	}
 	k.Defer, k.Trace = img.Defer, img.Trace
 	return k, nil

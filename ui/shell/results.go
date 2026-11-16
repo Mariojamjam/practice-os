@@ -3,6 +3,7 @@ package shell
 import (
 	"github.com/Mariojamjam/practice-os/core/fs"
 	"github.com/Mariojamjam/practice-os/core/fs/diag"
+	"github.com/Mariojamjam/practice-os/core/security"
 	"github.com/Mariojamjam/practice-os/core/storage/blockio"
 	"github.com/Mariojamjam/practice-os/core/storage/raid"
 	"github.com/Mariojamjam/practice-os/core/storage/sched"
@@ -115,16 +116,65 @@ type WearResult struct {
 	Wear []ssd.Wear
 }
 
-func (PathResult) result()       {}
-func (SchedResult) result()      {}
-func (IOResult) result()         {}
-func (RAIDStatusResult) result() {}
-func (FailResult) result()       {}
-func (RebuildResult) result()    {}
-func (WearResult) result()       {}
-func (ListResult) result()       {}
-func (TreeResult) result()       {}
-func (FileResult) result()       {}
-func (StatusResult) result()     {}
-func (CompactResult) result()    {}
-func (MessageResult) result()    {}
+// LoginResult is the outcome of a user login.
+type LoginResult struct {
+	User  string
+	Group string
+	Mode  string
+}
+
+// WhoamiResult reports the current active identity and mode.
+type WhoamiResult struct {
+	User  string
+	Group string
+	Mode  string
+}
+
+// EncryptResult reports file encryption.
+type EncryptResult struct {
+	Path      string
+	CipherHex string
+}
+
+// DecryptResult reports file decryption.
+type DecryptResult struct {
+	Path string
+}
+
+// ScanResult reports an integrity and antivirus audit scan.
+type ScanResult struct {
+	FilesAnalyzed int
+	Entries       []security.ScanFileEntry
+}
+
+// SecurityStatusResult reports users, groups, mode, and audit statistics.
+type SecurityStatusResult struct {
+	CurrentUser    string
+	CurrentGroup   string
+	Mode           security.Mode
+	Users          []security.User
+	Groups         []security.Group
+	EncryptedCount int
+	TrackedBlocks  int
+	AuditLogs      []string
+}
+
+func (PathResult) result()           {}
+func (SchedResult) result()          {}
+func (IOResult) result()             {}
+func (RAIDStatusResult) result()     {}
+func (FailResult) result()           {}
+func (RebuildResult) result()        {}
+func (WearResult) result()           {}
+func (ListResult) result()           {}
+func (TreeResult) result()           {}
+func (FileResult) result()           {}
+func (StatusResult) result()         {}
+func (CompactResult) result()        {}
+func (MessageResult) result()        {}
+func (LoginResult) result()          {}
+func (WhoamiResult) result()         {}
+func (EncryptResult) result()        {}
+func (DecryptResult) result()        {}
+func (ScanResult) result()           {}
+func (SecurityStatusResult) result() {}

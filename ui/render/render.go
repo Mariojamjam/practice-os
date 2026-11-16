@@ -4,6 +4,7 @@ package render
 
 import (
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode"
@@ -13,6 +14,7 @@ import (
 	"github.com/Mariojamjam/practice-os/core/fs"
 	"github.com/Mariojamjam/practice-os/core/fs/alloc"
 	"github.com/Mariojamjam/practice-os/core/fs/diag"
+	"github.com/Mariojamjam/practice-os/core/security"
 	"github.com/Mariojamjam/practice-os/ui/shell"
 )
 
@@ -64,6 +66,20 @@ func Result(r shell.Result, o Options) string {
 		rebuildResult(&b, r)
 	case shell.WearResult:
 		wearResult(&b, r)
+	case shell.LoginResult:
+		b.WriteString("Senha: **********\n")
+		fmt.Fprintf(&b, "Autenticado com sucesso. Usuário: '%s' | Grupo: '%s' | Modo: %s\n", r.User, r.Group, r.Mode)
+	case shell.WhoamiResult:
+		fmt.Fprintf(&b, "Usuário: '%s' | Grupo: '%s' | Modo: %s\n", r.User, r.Group, r.Mode)
+	case shell.EncryptResult:
+		fmt.Fprintf(&b, "Arquivo '%s' criptografado com sucesso.\n", r.Path)
+		fmt.Fprintf(&b, "Conteúdo gravado nos blocos físicos: \"%s (Encrypted Ciphertext)\"\n", r.CipherHex)
+	case shell.DecryptResult:
+		fmt.Fprintf(&b, "Arquivo '%s' descriptografado com sucesso.\n", r.Path)
+	case shell.ScanResult:
+		scanResult(&b, r)
+	case shell.SecurityStatusResult:
+		securityStatus(&b, r)
 	default:
 		fmt.Fprintf(&b, "%v\n", r)
 	}
@@ -72,7 +88,71 @@ func Result(r shell.Result, o Options) string {
 
 // Error renders a command error.
 func Error(err error) string {
+	var aclErr *security.ACLError
+	if errors.As(err, &aclErr) {
+		return renderACLCheck(aclErr.Check)
+	}
+	var privErr *security.PrivilegeError
+	if errors.As(err, &privErr) {
+		return fmt.Sprintf("[NEGADO]: A operação '%s' é crítica e exige Modo Kernel (Superusuário/Root). Modo atual: %s\nTentativa não autorizada registrada nos logs do sistema.\n", privErr.Op, privErr.Mode)
+	}
 	return "error: " + err.Error() + "\n"
+}
+
+func renderACLCheck(c security.ACLCheckResult) string {
+	var b strings.Builder
+	b.WriteString("[SISTEMA DE SEGURANÇA - VERIFICAÇÃO DE ACL]\n")
+	fmt.Fprintf(&b, "Objeto      : %s\n", c.Object)
+	fmt.Fprintf(&b, "Proprietário: %s (Grupo: %s)\n", c.Owner, c.Group)
+	fmt.Fprintf(&b, "Permissões  : %s\n", c.PermStr)
+	fmt.Fprintf(&b, "Ação Pedida : %s\n\n", c.Action)
+	if !c.Granted {
+		fmt.Fprintf(&b, "[NEGADO]: O usuário '%s' não possui permissão de %s no objeto '%s'.\n",
+			c.User, strings.ToLower(string(c.ActionType)), c.Object)
+		b.WriteString("Tentativa não autorizada registrada nos logs do sistema.\n")
+	} else {
+		b.WriteString("[PERMITIDO]: Acesso concedido com sucesso.\n")
+	}
+	return b.String()
+}
+
+func scanResult(b *strings.Builder, r shell.ScanResult) {
+	b.WriteString("[MÓDULO DE SEGURANÇA - VARREDURA DE INTEGRIDADE]\n")
+	fmt.Fprintf(b, "Analisando %d arquivos em busca de assinaturas maliciosas e hashes corrompidos...\n", r.FilesAnalyzed)
+	for _, e := range r.Entries {
+		fmt.Fprintf(b, "- %-25s : %s\n", e.Path, e.Status)
+		if e.Details != "" {
+			fmt.Fprintf(b, "  Resultado: %s\n", e.Details)
+		}
+	}
+}
+
+func securityStatus(b *strings.Builder, r shell.SecurityStatusResult) {
+	b.WriteString("[STATUS DE SEGURANÇA DO SISTEMA]\n")
+	fmt.Fprintf(b, "Usuário Ativo: '%s' | Grupo: '%s' | Modo: %s\n", r.CurrentUser, r.CurrentGroup, r.Mode)
+	fmt.Fprintf(b, "Usuários cadastrados (%d): ", len(r.Users))
+	var uNames []string
+	for _, u := range r.Users {
+		uNames = append(uNames, fmt.Sprintf("%s (UID %d, %s)", u.Username, u.UID, u.Group))
+	}
+	b.WriteString(strings.Join(uNames, ", ") + "\n")
+	fmt.Fprintf(b, "Grupos cadastrados (%d): ", len(r.Groups))
+	var gNames []string
+	for _, g := range r.Groups {
+		gNames = append(gNames, fmt.Sprintf("%s (GID %d)", g.Name, g.GID))
+	}
+	b.WriteString(strings.Join(gNames, ", ") + "\n")
+	fmt.Fprintf(b, "Arquivos criptografados: %d | Blocos com hash monitorado: %d\n", r.EncryptedCount, r.TrackedBlocks)
+	if len(r.AuditLogs) > 0 {
+		b.WriteString("\nLogs de auditoria recentes:\n")
+		start := 0
+		if len(r.AuditLogs) > 5 {
+			start = len(r.AuditLogs) - 5
+		}
+		for _, l := range r.AuditLogs[start:] {
+			fmt.Fprintf(b, "  * %s\n", l)
+		}
+	}
 }
 
 func nodeLabel(name string, kind fs.Kind, size int64) string {

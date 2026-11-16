@@ -7,8 +7,8 @@
 #   built-in defaults < preset < this file < command-line flags
 
 # A built-in starting point: stage1 (file system: 16 blocks of 4 KB,
-# indexed) or stage2 (I/O: RAID 5 of 3 HDDs, SSTF). The keys below refine
-# it.
+# indexed), stage2 (I/O: RAID 5 of 3 HDDs, SSTF) or stage3 (security:
+# single HDD, indexed, user and kernel modes). The keys below refine it.
 preset: stage1
 
 # Seed for anything random, so runs are reproducible.

@@ -144,6 +144,9 @@ var ioCommands = map[string]command{
 		usage: "fail_disk N",
 		args:  [2]int{1, 1},
 		run: func(s *Shell, _ *pflag.FlagSet, args []string) (Result, error) {
+			if err := s.k.Security.RequireKernelMode("fail_disk"); err != nil {
+				return nil, err
+			}
 			r, err := array(s)
 			if err != nil {
 				return nil, err
@@ -161,6 +164,9 @@ var ioCommands = map[string]command{
 	"rebuild": {
 		usage: "rebuild",
 		run: func(s *Shell, _ *pflag.FlagSet, _ []string) (Result, error) {
+			if err := s.k.Security.RequireKernelMode("rebuild"); err != nil {
+				return nil, err
+			}
 			r, err := array(s)
 			if err != nil {
 				return nil, err

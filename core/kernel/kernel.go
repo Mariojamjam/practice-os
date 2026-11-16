@@ -8,6 +8,7 @@ import (
 
 	"github.com/Mariojamjam/practice-os/core/config"
 	"github.com/Mariojamjam/practice-os/core/fs"
+	"github.com/Mariojamjam/practice-os/core/security"
 	"github.com/Mariojamjam/practice-os/core/storage/blockio"
 	"github.com/Mariojamjam/practice-os/core/storage/device"
 	"github.com/Mariojamjam/practice-os/core/storage/disk"
@@ -28,6 +29,8 @@ type Kernel struct {
 	Defer bool
 	// Trace asks interfaces to show each command's I/O.
 	Trace bool
+	// Security manages privileges, accounts, ACL, encryption and integrity.
+	Security *security.Manager
 }
 
 // New builds a kernel: the configured storage device, formatted with a
@@ -45,7 +48,14 @@ func New(cfg config.Config) (*Kernel, error) {
 	if err != nil {
 		return nil, err
 	}
-	k := &Kernel{Config: cfg, FS: f, Device: dev, Defer: cfg.IO.Defer, Trace: cfg.IO.Trace}
+	sec := security.New()
+	f.SetOnWrite(func(block int64, data []byte, blockSize int) {
+		sec.RegisterBlock(block, data, blockSize)
+	})
+	if rootData, err := dev.Read(f.Root()); err == nil {
+		sec.RegisterBlock(f.Root(), rootData, f.BlockSize())
+	}
+	k := &Kernel{Config: cfg, FS: f, Device: dev, Defer: cfg.IO.Defer, Trace: cfg.IO.Trace, Security: sec}
 	k.Discard()
 	return k, nil
 }

@@ -1,0 +1,11 @@
+# preset: stage3
+# Authentication and Access Control List (ACL) verification.
+#
+# Creates the system configuration file with root-only permissions (750),
+# then logs in as user 'carlos' (group 'devs') in user mode. An unauthorized
+# read attempt is intercepted by the ACL and logged.
+mkdir /sistema
+create /sistema/config.sys "PORT=8080\nDEBUG=false\nSECRET=sys_kernel_key"
+chmod 750 /sistema/config.sys
+login --user carlos
+read_file /sistema/config.sys

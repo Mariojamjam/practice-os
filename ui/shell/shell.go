@@ -48,7 +48,7 @@ type command struct {
 }
 
 // commands holds every shell command, by name.
-var commands = merge(fsCommands, ioCommands)
+var commands = merge(fsCommands, ioCommands, securityCommands)
 
 func merge(sets ...map[string]command) map[string]command {
 	out := map[string]command{}

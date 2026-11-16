@@ -66,6 +66,14 @@ func TestFind(t *testing.T) {
 	if err != nil || d.Preset != "stage2" || !strings.Contains(d.Title, "RAID 5") || len(d.Commands()) == 0 {
 		t.Errorf("Find(raid5-recovery) = %+v, %v", d, err)
 	}
+	d, err = demo.Find("auth-and-acl")
+	if err != nil || d.Preset != "stage3" || !strings.Contains(d.Title, "Authentication") {
+		t.Errorf("Find(auth-and-acl) = %+v, %v", d, err)
+	}
+	d, err = demo.Find("encryption-and-antivirus")
+	if err != nil || d.Preset != "stage3" || !strings.Contains(d.Title, "encryption") {
+		t.Errorf("Find(encryption-and-antivirus) = %+v, %v", d, err)
+	}
 	if _, err := demo.Find("2.2"); err == nil {
 		t.Error("numbers are not demo names")
 	}

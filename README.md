@@ -9,7 +9,7 @@ how a RAID array survives a failed disk.
 |---|---|---|
 | 1 | File system: directory tree, CRUD, contiguous / linked (FAT) / indexed (i-node) allocation, fragmentation, compaction | done |
 | 2 | I/O: request queues, FCFS / SSTF / SCAN / C-SCAN disk scheduling, SSD wear leveling, RAID 0 / 1 / 4 / 5 | done |
-| 3 | Security: user and kernel mode, users and groups, permissions, encryption at rest, integrity scanning | planned |
+| 3 | Security: user and kernel mode, users and groups, permissions, encryption at rest, integrity scanning | done |
 | 4 | Memory: reserved and paged regions, address translation, page faults, page replacement | planned |
 | 5 | Processes: lifecycle, syscalls, mutexes, priority + Round-Robin scheduling, metrics | planned |
 
@@ -68,8 +68,8 @@ saved sessions) and all flags.
 
 ## Configuration
 
-Settings come from built-in defaults, then a preset (`--preset stage1` or
-`stage2`), then a YAML file, then command-line flags.
+Settings come from built-in defaults, then a preset (`--preset stage1`,
+`stage2` or `stage3`), then a YAML file, then command-line flags.
 [`practice-os.example.yaml`](practice-os.example.yaml) documents every
 key; copy it to `practice-os.yaml` to use it.
 
@@ -93,7 +93,7 @@ go test ./tests/ui/demo -update
 
 ```
 cmd/practice-os/   main only
-core/              the simulated OS: config, kernel, image, storage/, fs/
+core/              the simulated OS: config, kernel, image, storage/, fs/, security/
 ui/                shell, render, script, demo, tui, cli
 tests/             tests, mirroring core/ and ui/
 ```

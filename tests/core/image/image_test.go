@@ -12,6 +12,7 @@ import (
 	"github.com/Mariojamjam/practice-os/core/fs/diag"
 	"github.com/Mariojamjam/practice-os/core/image"
 	"github.com/Mariojamjam/practice-os/core/kernel"
+	"github.com/Mariojamjam/practice-os/core/security"
 	"github.com/Mariojamjam/practice-os/core/storage/hdd"
 )
 
@@ -169,4 +170,33 @@ func defaultConfigJSON(t *testing.T) string {
 	end := strings.Index(s, `,
  "defer"`)
 	return s[start:end]
+}
+
+func TestSecurityRoundTrip(t *testing.T) {
+	k := build(t, func(*config.Config) {})
+	if err := k.Security.SetPermissions("/docs/a.txt", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Security.AddUser("alice", "devs", "pwd123"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Security.Login("alice", "pwd123"); err != nil {
+		t.Fatal(err)
+	}
+	k.Security.SetFileEncrypted("/docs/a.txt", true)
+
+	got := roundTrip(t, k)
+	if got.Security.CurrentUser().Username != "alice" {
+		t.Errorf("expected user alice, got %s", got.Security.CurrentUser().Username)
+	}
+	if got.Security.CurrentMode() != security.ModeUser {
+		t.Errorf("expected ModeUser, got %s", got.Security.CurrentMode())
+	}
+	if !got.Security.IsFileEncrypted("/docs/a.txt") {
+		t.Error("expected /docs/a.txt to be marked encrypted")
+	}
+	entry, ok := got.Security.GetAccess("/docs/a.txt")
+	if !ok || entry.Permissions != 0700 {
+		t.Errorf("expected permissions 0700, got %+v", entry)
+	}
 }
