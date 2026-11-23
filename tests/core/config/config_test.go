@@ -206,6 +206,16 @@ func TestStage3Preset(t *testing.T) {
 	}
 }
 
+func TestStage4Preset(t *testing.T) {
+	cfg, err := config.Load(config.Options{Dir: t.TempDir(), Overrides: config.Overrides{Preset: ptr("stage4")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Preset != "stage4" || cfg.Memory.ReservedSize != config.Size(4*config.MB) || cfg.Memory.DynamicSize != config.Size(16*config.KB) || cfg.Memory.Algorithm != "lru" {
+		t.Errorf("unexpected stage4 config: %+v", cfg)
+	}
+}
+
 func TestIOOverrides(t *testing.T) {
 	cfg, err := config.Load(config.Options{Dir: t.TempDir(), Overrides: config.Overrides{
 		Device: ptr(config.DeviceSSD), Disks: ptr(4), Scheduler: ptr("cscan"), Head: ptr(7),

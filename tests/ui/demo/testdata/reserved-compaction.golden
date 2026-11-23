@@ -1,0 +1,39 @@
+> create_process --name "Kernel_DiskDriver" --size 512KB --type critical
+- Alocado de forma contígua na Área Reservada: [1.0 MB até 1.5 MB] (512 KB)
+
+> create_process --name "Kernel_NetDriver" --size 1024KB --type critical
+- Alocado de forma contígua na Área Reservada: [1.5 MB até 2.5 MB] (1024 KB)
+
+> create_process --name "Kernel_CryptoEngine" --size 512KB --type critical
+- Alocado de forma contígua na Área Reservada: [2.5 MB até 3.0 MB] (512 KB)
+
+> terminate_process --name "Kernel_NetDriver"
+[ENCERRAMENTO DE PROCESSO CRÍTICO] Processo 'Kernel_NetDriver' finalizado.
+Área de 1024 KB no intervalo [1.5 MB a 2.5 MB] liberada na Área Reservada da RAM.
+
+> memory_status --reserved
+--- MAPA DA ÁREA CRÍTICA/RESERVADA DA RAM (Total: 4 MB - Alocação Fixa) ---
+[0.0 MB - 1.0 MB] : Núcleo Base do SO     (1024 KB) [OCUPADO]
+[1.0 MB - 1.5 MB] : Kernel_DiskDriver     (512 KB) [OCUPADO]
+[1.5 MB - 2.5 MB] : FRAGMENTO LIVRE 1     (1024 KB) [LIVRE - LACUNA]
+[2.5 MB - 3.0 MB] : Kernel_CryptoEngine   (512 KB) [OCUPADO]
+[3.0 MB - 4.0 MB] : FRAGMENTO LIVRE 2     (1024 KB) [LIVRE - LACUNA]
+
+--- DIAGNÓSTICO DE FRAGMENTAÇÃO EXTERNA ---
+Total de Memória Livre na Área Reservada : 2048 KB (2.0 MB)
+Maior Bloco Contíguo Disponível          : 1024 KB (1.0 MB)
+Fragmentação Externa Detectada           : SIM (2 fragmentos não contíguos)
+Status: Uma requisição contígua acima de 1024 KB falhará por ausência de bloco único.
+
+> memory_compact --reserved
+[EXECUTANDO COMPACTAÇÃO DA ÁREA RESERVADA DA RAM]
+Realocando blocos contíguos para eliminar a fragmentação externa...
+- Mapeamento de 'Kernel_CryptoEngine': [2.5 MB a 3.0 MB] -> Ajustado para: [1.5 MB a 2.0 MB]
+
+--- MAPA APÓS COMPACTAÇÃO ---
+[0.0 MB - 1.0 MB] : Núcleo Base do SO     (1024 KB) [OCUPADO]
+[1.0 MB - 1.5 MB] : Kernel_DiskDriver     (512 KB) [OCUPADO]
+[1.5 MB - 2.0 MB] : Kernel_CryptoEngine   (512 KB) [OCUPADO]
+[2.0 MB - 4.0 MB] : Bloco Livre Contíguo  (2048 KB) [LIVRE]
+Resultado: Fragmentação externa eliminada. Maior bloco contíguo: 2048 KB.
+

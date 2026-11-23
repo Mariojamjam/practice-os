@@ -80,6 +80,20 @@ func Result(r shell.Result, o Options) string {
 		scanResult(&b, r)
 	case shell.SecurityStatusResult:
 		securityStatus(&b, r)
+	case shell.CreateProcessResult:
+		createProcessResult(&b, r)
+	case shell.TerminateProcessResult:
+		terminateProcessResult(&b, r)
+	case shell.MemoryStatusResult:
+		memoryStatusResult(&b, r)
+	case shell.MemoryCompactResult:
+		memoryCompactResult(&b, r)
+	case shell.TranslateAddressResult:
+		translateAddressResult(&b, r)
+	case shell.ExecuteStepResult:
+		executeStepResult(&b, r)
+	case shell.PageTableResult:
+		pageTableResult(&b, r)
 	default:
 		fmt.Fprintf(&b, "%v\n", r)
 	}

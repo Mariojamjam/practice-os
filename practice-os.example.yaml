@@ -7,8 +7,9 @@
 #   built-in defaults < preset < this file < command-line flags
 
 # A built-in starting point: stage1 (file system: 16 blocks of 4 KB,
-# indexed), stage2 (I/O: RAID 5 of 3 HDDs, SSTF) or stage3 (security:
-# single HDD, indexed, user and kernel modes). The keys below refine it.
+# indexed), stage2 (I/O: RAID 5 of 3 HDDs, SSTF), stage3 (security:
+# single HDD, indexed, user and kernel modes) or stage4 (memory:
+# 4 MB reserved + paged virtual RAM with LRU). The keys below refine it.
 preset: stage1
 
 # Seed for anything random, so runs are reproducible.
@@ -39,6 +40,14 @@ raid:
   level: 5               # 0 | 1 | 4 | 5
   disks: 3               # 2+ for levels 0 and 1, 3+ for levels 4 and 5
   member: hdd            # hdd | ssd
+
+# Memory management (hybrid reserved contiguous + virtual paged RAM).
+memory:
+  reserved_size: 4MB     # static/fixed contiguous area for kernel + critical processes
+  kernel_size: 1MB       # OS base kernel size inside reserved_size
+  dynamic_size: 256KB    # paged dynamic RAM for user processes
+  page_size: 4KB         # power of two from 512B to 64KB
+  algorithm: lru         # page replacement: lru | second_chance | fifo
 
 # Presentation.
 ui:

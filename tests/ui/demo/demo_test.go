@@ -74,6 +74,14 @@ func TestFind(t *testing.T) {
 	if err != nil || d.Preset != "stage3" || !strings.Contains(d.Title, "encryption") {
 		t.Errorf("Find(encryption-and-antivirus) = %+v, %v", d, err)
 	}
+	d, err = demo.Find("reserved-compaction")
+	if err != nil || d.Preset != "stage4" || !strings.Contains(d.Title, "Reserved contiguous") {
+		t.Errorf("Find(reserved-compaction) = %+v, %v", d, err)
+	}
+	d, err = demo.Find("virtual-memory-lru")
+	if err != nil || d.Preset != "stage4" || !strings.Contains(d.Title, "Virtual memory") {
+		t.Errorf("Find(virtual-memory-lru) = %+v, %v", d, err)
+	}
 	if _, err := demo.Find("2.2"); err == nil {
 		t.Error("numbers are not demo names")
 	}

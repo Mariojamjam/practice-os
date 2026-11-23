@@ -8,6 +8,7 @@ import (
 
 	"github.com/Mariojamjam/practice-os/core/config"
 	"github.com/Mariojamjam/practice-os/core/fs"
+	"github.com/Mariojamjam/practice-os/core/memory"
 	"github.com/Mariojamjam/practice-os/core/security"
 	"github.com/Mariojamjam/practice-os/core/storage/blockio"
 	"github.com/Mariojamjam/practice-os/core/storage/device"
@@ -31,6 +32,8 @@ type Kernel struct {
 	Trace bool
 	// Security manages privileges, accounts, ACL, encryption and integrity.
 	Security *security.Manager
+	// Memory manages reserved contiguous RAM and virtual paged memory.
+	Memory *memory.Manager
 }
 
 // New builds a kernel: the configured storage device, formatted with a
@@ -48,6 +51,16 @@ func New(cfg config.Config) (*Kernel, error) {
 	if err != nil {
 		return nil, err
 	}
+	mem, err := memory.New(memory.Config{
+		ReservedSize: int64(cfg.Memory.ReservedSize),
+		KernelSize:   int64(cfg.Memory.KernelSize),
+		DynamicSize:  int64(cfg.Memory.DynamicSize),
+		PageSize:     int64(cfg.Memory.PageSize),
+		Algorithm:    memory.PageAlgorithm(cfg.Memory.Algorithm),
+	})
+	if err != nil {
+		return nil, err
+	}
 	sec := security.New()
 	f.SetOnWrite(func(block int64, data []byte, blockSize int) {
 		sec.RegisterBlock(block, data, blockSize)
@@ -55,7 +68,7 @@ func New(cfg config.Config) (*Kernel, error) {
 	if rootData, err := dev.Read(f.Root()); err == nil {
 		sec.RegisterBlock(f.Root(), rootData, f.BlockSize())
 	}
-	k := &Kernel{Config: cfg, FS: f, Device: dev, Defer: cfg.IO.Defer, Trace: cfg.IO.Trace, Security: sec}
+	k := &Kernel{Config: cfg, FS: f, Device: dev, Defer: cfg.IO.Defer, Trace: cfg.IO.Trace, Security: sec, Memory: mem}
 	k.Discard()
 	return k, nil
 }

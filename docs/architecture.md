@@ -36,6 +36,7 @@ scripts and tests.
 | `core/config` | Settings, embedded presets, YAML loading, validation |
 | `core/kernel` | Builds the device and file system from a config; flushes, inspects |
 | `core/image` | Saves and loads the whole state as versioned JSON |
+| `core/memory` | Hybrid reserved contiguous RAM, virtual paging, swap, LRU / Second Chance / FIFO |
 | `core/security` | User/kernel modes, authentication, ACLs, encryption at rest, integrity audit |
 | `core/storage/disk` | Fixed-size blocks holding real bytes |
 | `core/storage/device` | The `Device` interface everything above storage uses |
@@ -133,6 +134,21 @@ and block-level integrity auditing:
   block writes via SHA-256 hashes. The antivirus scan walks all allocated files,
   reads the underlying physical disk blocks, compares their real hash against the official
   registry to detect unauthorized direct block tampering, and scans payloads for malicious signatures.
+
+## The memory model
+
+`core/memory` divides simulated physical RAM into two regions:
+
+- **Reserved static region:** Contiguous allocation (First-Fit) starting after the
+  base OS kernel segment (`kernel_size`). Terminating critical processes can leave
+  non-contiguous holes (external fragmentation); `memory_compact` relocates active
+  processes down to consolidate free space into a single contiguous block.
+- **Dynamic virtual memory:** Fixed-size frames managed with demand paging and
+  per-process page tables (`Present`, `Frame`, `InSwap`, `Referenced`, `Dirty`).
+  Logical-to-physical translation detects hits and page faults; when dynamic RAM
+  is full, `lru`, `second_chance`, or `fifo` selects a victim frame to evict to
+  swap before loading the requested page. Partial final pages report internal
+  fragmentation in bytes.
 
 ## State images
 

@@ -1,0 +1,16 @@
+# preset: stage4
+# Virtual memory paging: internal fragmentation, address translation, and LRU swap.
+#
+# Creates background and browser processes using demand paging, loads pages
+# into the 4 frames of dynamic RAM, translates a mapped logical page, triggers
+# a page fault when RAM is full so LRU evicts the oldest page to swap, and
+# displays the virtual memory report.
+create_process --name "Editor_Texto" --size 12KB --type normal
+execute_step --process Editor_Texto --instruction "LOAD_DATA Página 0"
+execute_step --process Editor_Texto --instruction "LOAD_DATA Página 1"
+execute_step --process Editor_Texto --instruction "LOAD_DATA Página 2"
+create_process --name "App_Navegador" --size 10KB --type normal
+execute_step --process App_Navegador --instruction "LOAD_DATA Página 1"
+translate_address --process App_Navegador --page 1
+execute_step --process App_Navegador --instruction "LOAD_DATA Página 2"
+memory_status --virtual

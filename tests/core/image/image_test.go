@@ -12,6 +12,7 @@ import (
 	"github.com/Mariojamjam/practice-os/core/fs/diag"
 	"github.com/Mariojamjam/practice-os/core/image"
 	"github.com/Mariojamjam/practice-os/core/kernel"
+	"github.com/Mariojamjam/practice-os/core/memory"
 	"github.com/Mariojamjam/practice-os/core/security"
 	"github.com/Mariojamjam/practice-os/core/storage/hdd"
 )
@@ -198,5 +199,29 @@ func TestSecurityRoundTrip(t *testing.T) {
 	entry, ok := got.Security.GetAccess("/docs/a.txt")
 	if !ok || entry.Permissions != 0700 {
 		t.Errorf("expected permissions 0700, got %+v", entry)
+	}
+}
+
+func TestMemoryRoundTrip(t *testing.T) {
+	k := build(t, func(c *config.Config) {
+		c.Memory.DynamicSize = config.Size(8 * config.KB)
+	})
+	if _, err := k.Memory.CreateProcess("Kernel_Drv", memory.TypeCritical, 512*config.KB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Memory.CreateProcess("Browser", memory.TypeNormal, 10*config.KB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Memory.ExecuteStep("Browser", "LOAD_DATA Página 1", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	got := roundTrip(t, k)
+	tr, err := got.Memory.TranslateAddress("Browser", 1, 0)
+	if err != nil || !tr.Hit || tr.Frame != 0 {
+		t.Fatalf("expected Browser page 1 hit on frame 0 after roundtrip, got %+v, %v", tr, err)
+	}
+	if _, ok := got.Memory.Process("Kernel_Drv"); !ok {
+		t.Error("expected Kernel_Drv process to survive roundtrip")
 	}
 }

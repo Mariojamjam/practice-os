@@ -43,6 +43,9 @@ var Directions = []string{"up", "down"}
 // Animations lists the valid ui.animation speeds.
 var Animations = []string{"off", "slow", "normal", "fast"}
 
+// PageAlgorithms lists the valid memory.algorithm values.
+var PageAlgorithms = []string{"lru", "second_chance", "fifo"}
+
 // RAIDLevels lists the valid raid.level values.
 var RAIDLevels = []int{0, 1, 4, 5}
 
@@ -63,6 +66,7 @@ type Config struct {
 	FS     FS     `yaml:"fs"`
 	IO     IO     `yaml:"io"`
 	RAID   RAID   `yaml:"raid"`
+	Memory Memory `yaml:"memory"`
 	UI     UI     `yaml:"ui"`
 }
 
@@ -114,6 +118,15 @@ type FS struct {
 	Alloc string `yaml:"alloc"`
 }
 
+// Memory configures the hybrid physical and virtual memory manager.
+type Memory struct {
+	ReservedSize Size   `yaml:"reserved_size"`
+	KernelSize   Size   `yaml:"kernel_size"`
+	DynamicSize  Size   `yaml:"dynamic_size"`
+	PageSize     Size   `yaml:"page_size"`
+	Algorithm    string `yaml:"algorithm"`
+}
+
 // UI configures presentation.
 type UI struct {
 	ASCII bool `yaml:"ascii"`
@@ -146,12 +159,13 @@ func (s Size) MarshalYAML() (any, error) {
 // Default returns the built-in configuration.
 func Default() Config {
 	return Config{
-		Seed: 42,
-		Disk: Disk{BlockSize: Size(4 * KB), Blocks: 16, BlocksPerTrack: 1},
-		FS:   FS{Alloc: AllocIndexed},
-		IO:   IO{Device: DeviceHDD, Scheduler: "sstf", Direction: "up"},
-		RAID: RAID{Level: 5, Disks: 3, Member: DeviceHDD},
-		UI:   UI{Animation: "normal"},
+		Seed:   42,
+		Disk:   Disk{BlockSize: Size(4 * KB), Blocks: 16, BlocksPerTrack: 1},
+		FS:     FS{Alloc: AllocIndexed},
+		IO:     IO{Device: DeviceHDD, Scheduler: "sstf", Direction: "up"},
+		RAID:   RAID{Level: 5, Disks: 3, Member: DeviceHDD},
+		Memory: Memory{ReservedSize: Size(4 * MB), KernelSize: Size(1 * MB), DynamicSize: Size(256 * KB), PageSize: Size(4 * KB), Algorithm: "lru"},
+		UI:     UI{Animation: "normal"},
 	}
 }
 
@@ -175,7 +189,31 @@ func (c Config) Validate() error {
 	if !slices.Contains(Animations, c.UI.Animation) {
 		return fmt.Errorf("%w: ui.animation must be one of %v, got %q", ErrInvalidConfig, Animations, c.UI.Animation)
 	}
+	if err := c.validateMemory(); err != nil {
+		return err
+	}
 	return c.validateIO()
+}
+
+func (c Config) validateMemory() error {
+	m := c.Memory
+	ps := int64(m.PageSize)
+	if ps < MinBlockSize || ps > MaxBlockSize || ps&(ps-1) != 0 {
+		return fmt.Errorf("%w: memory.page_size must be a power of two between %s and %s, got %s",
+			ErrInvalidConfig, FormatSize(MinBlockSize), FormatSize(MaxBlockSize), FormatSize(ps))
+	}
+	if m.KernelSize < 0 || m.ReservedSize < m.KernelSize || m.ReservedSize <= 0 {
+		return fmt.Errorf("%w: memory.reserved_size must be positive and >= memory.kernel_size", ErrInvalidConfig)
+	}
+	if m.DynamicSize < m.PageSize || int64(m.DynamicSize)%ps != 0 {
+		return fmt.Errorf("%w: memory.dynamic_size must be a positive multiple of page_size (%s)",
+			ErrInvalidConfig, FormatSize(ps))
+	}
+	if !slices.Contains(PageAlgorithms, m.Algorithm) {
+		return fmt.Errorf("%w: memory.algorithm must be one of %v, got %q",
+			ErrInvalidConfig, PageAlgorithms, m.Algorithm)
+	}
+	return nil
 }
 
 func (c Config) validateIO() error {

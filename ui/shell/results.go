@@ -3,6 +3,7 @@ package shell
 import (
 	"github.com/Mariojamjam/practice-os/core/fs"
 	"github.com/Mariojamjam/practice-os/core/fs/diag"
+	"github.com/Mariojamjam/practice-os/core/memory"
 	"github.com/Mariojamjam/practice-os/core/security"
 	"github.com/Mariojamjam/practice-os/core/storage/blockio"
 	"github.com/Mariojamjam/practice-os/core/storage/raid"
@@ -159,22 +160,67 @@ type SecurityStatusResult struct {
 	AuditLogs      []string
 }
 
-func (PathResult) result()           {}
-func (SchedResult) result()          {}
-func (IOResult) result()             {}
-func (RAIDStatusResult) result()     {}
-func (FailResult) result()           {}
-func (RebuildResult) result()        {}
-func (WearResult) result()           {}
-func (ListResult) result()           {}
-func (TreeResult) result()           {}
-func (FileResult) result()           {}
-func (StatusResult) result()         {}
-func (CompactResult) result()        {}
-func (MessageResult) result()        {}
-func (LoginResult) result()          {}
-func (WhoamiResult) result()         {}
-func (EncryptResult) result()        {}
-func (DecryptResult) result()        {}
-func (ScanResult) result()           {}
-func (SecurityStatusResult) result() {}
+// CreateProcessResult reports creation of a reserved or virtual-memory process.
+type CreateProcessResult struct {
+	memory.CreateProcessResult
+}
+
+// TerminateProcessResult reports process termination and freed memory.
+type TerminateProcessResult struct {
+	memory.TerminateResult
+}
+
+// MemoryStatusResult reports reserved and/or virtual memory occupancy.
+type MemoryStatusResult struct {
+	ShowReserved bool
+	ShowVirtual  bool
+	Reserved     memory.ReservedStatusReport
+	Virtual      memory.VirtualStatusReport
+}
+
+// MemoryCompactResult reports reserved memory compaction.
+type MemoryCompactResult struct {
+	memory.CompactReport
+}
+
+// TranslateAddressResult reports a logical-page to physical-frame translation.
+type TranslateAddressResult struct {
+	memory.TranslateResult
+}
+
+// ExecuteStepResult reports a simulated CPU memory access and paging outcome.
+type ExecuteStepResult struct {
+	memory.StepResult
+}
+
+// PageTableResult reports a process's virtual page table.
+type PageTableResult struct {
+	memory.PageTableReport
+}
+
+func (PathResult) result()             {}
+func (SchedResult) result()            {}
+func (IOResult) result()               {}
+func (RAIDStatusResult) result()       {}
+func (FailResult) result()             {}
+func (RebuildResult) result()          {}
+func (WearResult) result()             {}
+func (ListResult) result()             {}
+func (TreeResult) result()             {}
+func (FileResult) result()             {}
+func (StatusResult) result()           {}
+func (CompactResult) result()          {}
+func (MessageResult) result()          {}
+func (LoginResult) result()            {}
+func (WhoamiResult) result()           {}
+func (EncryptResult) result()          {}
+func (DecryptResult) result()          {}
+func (ScanResult) result()             {}
+func (SecurityStatusResult) result()   {}
+func (CreateProcessResult) result()    {}
+func (TerminateProcessResult) result() {}
+func (MemoryStatusResult) result()     {}
+func (MemoryCompactResult) result()    {}
+func (TranslateAddressResult) result() {}
+func (ExecuteStepResult) result()      {}
+func (PageTableResult) result()        {}

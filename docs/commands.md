@@ -34,10 +34,16 @@ With the Stage 2 setup (RAID 5 of 3 HDDs, SSTF, I/O trace on):
 practice-os --preset stage2
 ```
 
-With the Stage 3 setup (single HDD, 16 blocks, indexed allocation, security):
+With the Stage 3 setup (single HDD, 64 blocks, indexed allocation, security):
 
 ```
 practice-os --preset stage3
+```
+
+With the Stage 4 setup (4 MB reserved RAM, 16 KB dynamic virtual memory with 4 frames of 4 KB and LRU):
+
+```
+practice-os --preset stage4
 ```
 
 Run a few commands and print a transcript:
@@ -187,6 +193,27 @@ The file is encrypted with AES-256-CTR and written to physical blocks.
 `antivirus_scan` verifies block integrity hashes against official writes,
 reporting the encrypted file as intact and alerting on unauthorized block tampering.
 
+### Reserved memory, fragmentation and compaction
+
+```
+practice-os --preset stage4 -c 'create_process --name "Kernel_DiskDriver" --size 512KB --type critical; create_process --name "Kernel_NetDriver" --size 1024KB --type critical; create_process --name "Kernel_CryptoEngine" --size 512KB --type critical; terminate_process --name "Kernel_NetDriver"; memory_status --reserved; memory_compact --reserved'
+```
+
+Critical processes are placed contiguously after the 1 MB base kernel.
+Terminating the middle process creates two non-contiguous free holes
+(external fragmentation); `memory_compact --reserved` slides the remaining
+process down and restores a single contiguous free block.
+
+### Virtual memory paging, internal fragmentation and LRU
+
+```
+practice-os --preset stage4 -c 'create_process --name "Editor_Texto" --size 12KB --type normal; execute_step --process Editor_Texto --instruction "LOAD_DATA Página 0"; execute_step --process Editor_Texto --instruction "LOAD_DATA Página 1"; execute_step --process Editor_Texto --instruction "LOAD_DATA Página 2"; create_process --name "App_Navegador" --size 10KB --type normal; execute_step --process App_Navegador --instruction "LOAD_DATA Página 1"; translate_address --process App_Navegador --page 1; execute_step --process App_Navegador --instruction "LOAD_DATA Página 2"; memory_status --virtual'
+```
+
+`App_Navegador` calculates 3 logical pages on demand with 2048 bytes of
+internal fragmentation in its last page. When RAM fills up, accessing
+page 2 triggers a page fault and LRU swaps the oldest unused page out to disk.
+
 ## Simulator command reference
 
 Paths can be absolute (`/a/b`) or relative to the working directory
@@ -302,6 +329,31 @@ encrypt_file /home/carlos/segredo.txt --key "MinhaChave123"
 antivirus_scan /
 ```
 
+### Memory management
+
+| Command | Description |
+|---|---|
+| `create_process --name NAME --size SIZE [--type critical\|normal]` | Create a critical reserved process or virtual paged process |
+| `terminate_process --name NAME` | Terminate a process and free its reserved segment or dynamic frames/swap |
+| `memory_status [--reserved] [--virtual]` | Show reserved map, dynamic frames, fragmentation, and swap usage |
+| `memory_compact [--reserved]` | Compact reserved contiguous RAM to eliminate external fragmentation (Kernel mode) |
+| `translate_address --process NAME --page N [--offset B]` | Translate logical page into physical frame |
+| `execute_step --process NAME --instruction "..." [--page N]` | Execute memory reference (handles HIT, page fault, swap, and replacement) |
+| `page_table --process NAME` | Show detailed page table for a virtual process |
+| `set_page_alg ALG` | Set page replacement policy: `lru`, `second_chance` or `fifo` (Kernel mode) |
+
+```
+create_process --name "App_Navegador" --size 10KB --type normal
+```
+
+```
+translate_address --process App_Navegador --page 1
+```
+
+```
+memory_compact --reserved
+```
+
 ## Flags
 
 Flags go before or after the subcommand and override the configuration
@@ -309,7 +361,7 @@ file (`./practice-os.yaml` or `--config FILE`).
 
 | Flag | Values |
 |---|---|
-| `--preset` | `stage1`, `stage2`, `stage3` |
+| `--preset` | `stage1`, `stage2`, `stage3`, `stage4` |
 | `--config` | a YAML file; see `practice-os.example.yaml` |
 | `--image` | a state file: loaded if it exists, saved when the session ends |
 | `--block-size` | `512B` … `64KB`, a power of two |
@@ -319,6 +371,8 @@ file (`./practice-os.yaml` or `--config FILE`).
 | `--disks` | disks in the RAID array |
 | `--sched` | `fcfs`, `sstf`, `scan`, `cscan` |
 | `--head` | initial head track |
+| `--dynamic-size` | dynamic virtual RAM size (e.g. `16KB`, `256KB`) |
+| `--page-alg` | `lru`, `second_chance`, `fifo` |
 | `--seed` | random seed |
 | `--ascii` | plain ASCII drawing |
 | `--animation` | `off`, `slow`, `normal`, `fast` |
