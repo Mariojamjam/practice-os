@@ -17,10 +17,10 @@ type CreateProcessResult struct {
 
 // TerminateResult describes resources freed when ending a process.
 type TerminateResult struct {
-	Process       Process
-	FreedSegment  *ReservedSegment
-	FreedFrames   int
-	RemovedSwaps  int
+	Process      Process
+	FreedSegment *ReservedSegment
+	FreedFrames  int
+	RemovedSwaps int
 }
 
 // TranslateResult is the outcome of converting a logical page (and optional
@@ -50,17 +50,17 @@ type VictimInfo struct {
 
 // StepResult is the full execution trace of a simulated CPU memory reference.
 type StepResult struct {
-	ProcessName   string
-	PID           int
-	Instruction   string
-	LogicalPage   int
-	Hit           bool
-	Frame         int
-	Replaced      bool
-	RestoredSwap  bool
-	Algorithm     PageAlgorithm
-	Victim        *VictimInfo
-	WriteAccess   bool
+	ProcessName  string
+	PID          int
+	Instruction  string
+	LogicalPage  int
+	Hit          bool
+	Frame        int
+	Replaced     bool
+	RestoredSwap bool
+	Algorithm    PageAlgorithm
+	Victim       *VictimInfo
+	WriteAccess  bool
 }
 
 // SwapSummary lists one page currently stored in Swap.
@@ -72,20 +72,20 @@ type SwapSummary struct {
 
 // VirtualStatusReport summarizes dynamic RAM, page tables, swap, and stats.
 type VirtualStatusReport struct {
-	DynamicSize     int64
-	PageSize        int64
-	TotalFrames     int
-	UsedFrames      int
-	FreeFrames      int
-	Algorithm       PageAlgorithm
-	PageHits        int
-	PageFaults      int
-	SwapOuts        int
-	SwapIns         int
-	InternalFrag    int64
-	Frames          []FrameSlot
-	Processes       []*Process
-	SwapEntries     []SwapSummary
+	DynamicSize  int64
+	PageSize     int64
+	TotalFrames  int
+	UsedFrames   int
+	FreeFrames   int
+	Algorithm    PageAlgorithm
+	PageHits     int
+	PageFaults   int
+	SwapOuts     int
+	SwapIns      int
+	InternalFrag int64
+	Frames       []FrameSlot
+	Processes    []*Process
+	SwapEntries  []SwapSummary
 }
 
 // PageTableReport returns all page entries for a single normal process.
