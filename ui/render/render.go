@@ -94,6 +94,18 @@ func Result(r shell.Result, o Options) string {
 		executeStepResult(&b, r)
 	case shell.PageTableResult:
 		pageTableResult(&b, r)
+	case shell.ProcessCreateResult:
+		processCreateResult(&b, r)
+	case shell.SimulationResult:
+		simulationResult(&b, r)
+	case shell.MutexResult:
+		mutexResult(&b, r)
+	case shell.MutexStatusResult:
+		mutexStatusResult(&b, r)
+	case shell.ScheduleResult:
+		scheduleResult(&b, r)
+	case shell.ProcessListResult:
+		processListResult(&b, r)
 	default:
 		fmt.Fprintf(&b, "%v\n", r)
 	}

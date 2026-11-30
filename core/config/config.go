@@ -46,6 +46,9 @@ var Animations = []string{"off", "slow", "normal", "fast"}
 // PageAlgorithms lists the valid memory.algorithm values.
 var PageAlgorithms = []string{"lru", "second_chance", "fifo"}
 
+// ProcessSchedulers lists the valid process.scheduler values.
+var ProcessSchedulers = []string{"Priority_RR", "RR", "Priority"}
+
 // RAIDLevels lists the valid raid.level values.
 var RAIDLevels = []int{0, 1, 4, 5}
 
@@ -60,14 +63,15 @@ const (
 
 // Config is the complete simulator configuration.
 type Config struct {
-	Preset string `yaml:"preset"`
-	Seed   int64  `yaml:"seed"`
-	Disk   Disk   `yaml:"disk"`
-	FS     FS     `yaml:"fs"`
-	IO     IO     `yaml:"io"`
-	RAID   RAID   `yaml:"raid"`
-	Memory Memory `yaml:"memory"`
-	UI     UI     `yaml:"ui"`
+	Preset  string  `yaml:"preset"`
+	Seed    int64   `yaml:"seed"`
+	Disk    Disk    `yaml:"disk"`
+	FS      FS      `yaml:"fs"`
+	IO      IO      `yaml:"io"`
+	RAID    RAID    `yaml:"raid"`
+	Memory  Memory  `yaml:"memory"`
+	Process Process `yaml:"process"`
+	UI      UI      `yaml:"ui"`
 }
 
 // Disk configures each simulated physical disk.
@@ -127,6 +131,13 @@ type Memory struct {
 	Algorithm    string `yaml:"algorithm"`
 }
 
+// Process configures the CPU scheduler and default process parameters.
+type Process struct {
+	Scheduler   string `yaml:"scheduler"`
+	QuantumMs   int64  `yaml:"quantum_ms"`
+	DefaultSize Size   `yaml:"default_size"`
+}
+
 // UI configures presentation.
 type UI struct {
 	ASCII bool `yaml:"ascii"`
@@ -159,13 +170,14 @@ func (s Size) MarshalYAML() (any, error) {
 // Default returns the built-in configuration.
 func Default() Config {
 	return Config{
-		Seed:   42,
-		Disk:   Disk{BlockSize: Size(4 * KB), Blocks: 16, BlocksPerTrack: 1},
-		FS:     FS{Alloc: AllocIndexed},
-		IO:     IO{Device: DeviceHDD, Scheduler: "sstf", Direction: "up"},
-		RAID:   RAID{Level: 5, Disks: 3, Member: DeviceHDD},
-		Memory: Memory{ReservedSize: Size(4 * MB), KernelSize: Size(1 * MB), DynamicSize: Size(256 * KB), PageSize: Size(4 * KB), Algorithm: "lru"},
-		UI:     UI{Animation: "normal"},
+		Seed:    42,
+		Disk:    Disk{BlockSize: Size(4 * KB), Blocks: 16, BlocksPerTrack: 1},
+		FS:      FS{Alloc: AllocIndexed},
+		IO:      IO{Device: DeviceHDD, Scheduler: "sstf", Direction: "up"},
+		RAID:    RAID{Level: 5, Disks: 3, Member: DeviceHDD},
+		Memory:  Memory{ReservedSize: Size(4 * MB), KernelSize: Size(1 * MB), DynamicSize: Size(256 * KB), PageSize: Size(4 * KB), Algorithm: "lru"},
+		Process: Process{Scheduler: "Priority_RR", QuantumMs: 2, DefaultSize: Size(32 * KB)},
+		UI:      UI{Animation: "normal"},
 	}
 }
 
@@ -192,7 +204,25 @@ func (c Config) Validate() error {
 	if err := c.validateMemory(); err != nil {
 		return err
 	}
+	if err := c.validateProcess(); err != nil {
+		return err
+	}
 	return c.validateIO()
+}
+
+func (c Config) validateProcess() error {
+	p := c.Process
+	if !slices.Contains(ProcessSchedulers, p.Scheduler) {
+		return fmt.Errorf("%w: process.scheduler must be one of %v, got %q",
+			ErrInvalidConfig, ProcessSchedulers, p.Scheduler)
+	}
+	if p.QuantumMs < 1 {
+		return fmt.Errorf("%w: process.quantum_ms must be at least 1, got %d", ErrInvalidConfig, p.QuantumMs)
+	}
+	if p.DefaultSize <= 0 {
+		return fmt.Errorf("%w: process.default_size must be positive, got %d", ErrInvalidConfig, p.DefaultSize)
+	}
+	return nil
 }
 
 func (c Config) validateMemory() error {

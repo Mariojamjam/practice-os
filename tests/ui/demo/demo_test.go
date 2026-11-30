@@ -82,6 +82,14 @@ func TestFind(t *testing.T) {
 	if err != nil || d.Preset != "stage4" || !strings.Contains(d.Title, "Virtual memory") {
 		t.Errorf("Find(virtual-memory-lru) = %+v, %v", d, err)
 	}
+	d, err = demo.Find("process-paging-mutex")
+	if err != nil || d.Preset != "stage5" || !strings.Contains(d.Title, "Process creation") {
+		t.Errorf("Find(process-paging-mutex) = %+v, %v", d, err)
+	}
+	d, err = demo.Find("priority-rr-scheduler")
+	if err != nil || d.Preset != "stage5" || !strings.Contains(d.Title, "Priority + Round-Robin") {
+		t.Errorf("Find(priority-rr-scheduler) = %+v, %v", d, err)
+	}
 	if _, err := demo.Find("2.2"); err == nil {
 		t.Error("numbers are not demo names")
 	}

@@ -11,7 +11,7 @@ how a RAID array survives a failed disk.
 | 2 | I/O: request queues, FCFS / SSTF / SCAN / C-SCAN disk scheduling, SSD wear leveling, RAID 0 / 1 / 4 / 5 | done |
 | 3 | Security: user and kernel mode, users and groups, permissions, encryption at rest, integrity scanning | done |
 | 4 | Memory: reserved and paged regions, address translation, page faults, page replacement | done |
-| 5 | Processes: lifecycle, syscalls, mutexes, priority + Round-Robin scheduling, metrics | planned |
+| 5 | Processes: lifecycle, syscalls, mutexes, priority + Round-Robin scheduling, metrics | done |
 
 The original Python file-system simulator is preserved at the
 `legacy-python` tag.
@@ -69,7 +69,7 @@ saved sessions) and all flags.
 ## Configuration
 
 Settings come from built-in defaults, then a preset (`--preset stage1`,
-`stage2`, `stage3` or `stage4`), then a YAML file, then command-line flags.
+`stage2`, `stage3`, `stage4` or `stage5`), then a YAML file, then command-line flags.
 [`practice-os.example.yaml`](practice-os.example.yaml) documents every
 key; copy it to `practice-os.yaml` to use it.
 
@@ -93,7 +93,7 @@ go test ./tests/ui/demo -update
 
 ```
 cmd/practice-os/   main only
-core/              the simulated OS: config, kernel, image, storage/, fs/, security/, memory/
+core/              the simulated OS: config, kernel, image, storage/, fs/, security/, memory/, process/
 ui/                shell, render, script, demo, tui, cli
 tests/             tests, mirroring core/ and ui/
 ```

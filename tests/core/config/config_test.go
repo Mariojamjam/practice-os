@@ -216,6 +216,16 @@ func TestStage4Preset(t *testing.T) {
 	}
 }
 
+func TestStage5Preset(t *testing.T) {
+	cfg, err := config.Load(config.Options{Dir: t.TempDir(), Overrides: config.Overrides{Preset: ptr("stage5")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Preset != "stage5" || cfg.Process.Scheduler != "Priority_RR" || cfg.Process.QuantumMs != 2 || cfg.Process.DefaultSize != config.Size(32*config.KB) {
+		t.Errorf("unexpected stage5 config: %+v", cfg)
+	}
+}
+
 func TestIOOverrides(t *testing.T) {
 	cfg, err := config.Load(config.Options{Dir: t.TempDir(), Overrides: config.Overrides{
 		Device: ptr(config.DeviceSSD), Disks: ptr(4), Scheduler: ptr("cscan"), Head: ptr(7),

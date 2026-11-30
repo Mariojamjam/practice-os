@@ -1,0 +1,10 @@
+# preset: stage5
+# Combined Priority + Round-Robin scheduler with I/O syscall blocking and metrics.
+#
+# Creates two Priority 1 processes (App_Web with a scheduled disk syscall and
+# App_API) plus one Priority 2 process (App_Render), then runs Priority_RR with
+# a 2ms quantum to display the CPU timeline and final WT/TAT/context-switch metrics.
+create_process --name "App_Web" --burst 8ms --priority 1 --syscall "read_disk at 3ms (duration: 4ms)"
+create_process --name "App_Render" --burst 5ms --priority 2
+create_process --name "App_API" --burst 4ms --priority 1
+schedule --algorithm Priority_RR --quantum 2ms

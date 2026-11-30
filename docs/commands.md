@@ -46,6 +46,12 @@ With the Stage 4 setup (4 MB reserved RAM, 16 KB dynamic virtual memory with 4 f
 practice-os --preset stage4
 ```
 
+With the Stage 5 setup (Stage 4 memory + Priority + Round-Robin scheduler with 2ms quantum, syscalls and mutexes):
+
+```
+practice-os --preset stage5
+```
+
 Run a few commands and print a transcript:
 
 ```
@@ -214,6 +220,28 @@ practice-os --preset stage4 -c 'create_process --name "Editor_Texto" --size 12KB
 internal fragmentation in its last page. When RAM fills up, accessing
 page 2 triggers a page fault and LRU swaps the oldest unused page out to disk.
 
+### Process paging, embedded syscalls and mutex contention
+
+```
+practice-os --preset stage5 -c 'create_process --name "App_Web" --burst 8ms --priority 1 --syscall "read_disk at 5ms (duration: 4ms)"; create_process --name "App_Render" --burst 5ms --priority 2 --syscall "random"; run_simulation --process App_Render --steps 2 --pages 1,0; run_simulation --process App_Web --steps 5 --pages 2,7,2,4,5; mutex_lock --process App_Render --thread T1 --mutex Buffer_Video; mutex_lock --process App_Render --thread T2 --mutex Buffer_Video; mutex_unlock --process App_Render --thread T1 --mutex Buffer_Video; ps'
+```
+
+`run_simulation` issues dynamic page accesses against virtual memory, triggers
+an LRU replacement when dynamic RAM fills up, and blocks the process
+automatically when its scheduled syscall fires. Thread `T2` blocks
+automatically when trying to lock a mutex already held by `T1`.
+
+### Combined Priority + Round-Robin scheduling and metrics
+
+```
+practice-os --preset stage5 -c 'create_process --name "App_Web" --burst 8ms --priority 1 --syscall "read_disk at 3ms (duration: 4ms)"; create_process --name "App_Render" --burst 5ms --priority 2; create_process --name "App_API" --burst 4ms --priority 1; schedule --algorithm Priority_RR --quantum 2ms'
+```
+
+Runs Priority 1 processes in Round-Robin with a 2ms quantum, automatically
+blocks `App_Web` on disk I/O at executed time 3ms, unblocks it back into
+Priority 1 when I/O completes, and prints the final WT, TAT, context-switch
+and CPU utilization report.
+
 ## Simulator command reference
 
 Paths can be absolute (`/a/b`) or relative to the working directory
@@ -354,6 +382,27 @@ translate_address --process App_Navegador --page 1
 memory_compact --reserved
 ```
 
+### Processes, threads, mutexes and scheduling
+
+| Command | Description |
+|---|---|
+| `create_process --name NAME --burst 8ms --priority 1 [--type critical\|normal] [--syscall SPEC]` | Create a process with burst time, priority, and scheduled or `random` I/O syscall |
+| `run_simulation --process NAME [--steps N] [--pages P1,P2,...]` | Run 1ms CPU steps with dynamic page references, RAM/LRU summary, and syscall blocking |
+| `create_thread --process NAME --name TID` | Create a thread inside a process |
+| `mutex_lock --process NAME --thread TID --mutex RESOURCE` | Acquire a mutex or automatically block the thread if held |
+| `mutex_unlock --process NAME --thread TID --mutex RESOURCE` | Release a mutex and wake the next waiting thread |
+| `mutex_status` | Show all mutexes, lock owners, and wait queues |
+| `schedule [--algorithm Priority_RR\|RR\|Priority] [--quantum 2ms]` | Run the CPU scheduler and print timeline and WT/TAT metrics |
+| `ps`, `process_status` | List active processes, lifecycle states, bursts, and threads |
+
+```
+create_process --name "App_Web" --burst 8ms --priority 1 --syscall "read_disk at 3ms (duration: 4ms)"
+```
+
+```
+schedule --algorithm Priority_RR --quantum 2ms
+```
+
 ## Flags
 
 Flags go before or after the subcommand and override the configuration
@@ -361,7 +410,7 @@ file (`./practice-os.yaml` or `--config FILE`).
 
 | Flag | Values |
 |---|---|
-| `--preset` | `stage1`, `stage2`, `stage3`, `stage4` |
+| `--preset` | `stage1`, `stage2`, `stage3`, `stage4`, `stage5` |
 | `--config` | a YAML file; see `practice-os.example.yaml` |
 | `--image` | a state file: loaded if it exists, saved when the session ends |
 | `--block-size` | `512B` … `64KB`, a power of two |
@@ -373,6 +422,7 @@ file (`./practice-os.yaml` or `--config FILE`).
 | `--head` | initial head track |
 | `--dynamic-size` | dynamic virtual RAM size (e.g. `16KB`, `256KB`) |
 | `--page-alg` | `lru`, `second_chance`, `fifo` |
+| `--quantum` | Round-Robin quantum in milliseconds |
 | `--seed` | random seed |
 | `--ascii` | plain ASCII drawing |
 | `--animation` | `off`, `slow`, `normal`, `fast` |

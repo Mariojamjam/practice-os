@@ -8,16 +8,21 @@ import (
 
 	"github.com/Mariojamjam/practice-os/core/config"
 	"github.com/Mariojamjam/practice-os/core/memory"
+	"github.com/Mariojamjam/practice-os/core/process"
 )
 
 // memoryCommands are the Stage 4 memory management commands.
 var memoryCommands = map[string]command{
 	"create_process": {
-		usage: "create_process --name NAME --size SIZE [--type critical|normal]",
+		usage: `create_process --name NAME [--size SIZE] [--type critical|normal] [--burst 8ms] [--priority 1] [--syscall "read_disk at 3ms (duration: 4ms)"|random] [--arrival 0ms]`,
 		flags: func(fl *pflag.FlagSet) {
 			fl.String("name", "", "process name")
 			fl.String("size", "", "process size (e.g. 512KB, 10KB)")
 			fl.String("type", "normal", "process type: critical or normal")
+			fl.String("burst", "", "CPU burst duration (e.g. 8ms)")
+			fl.Int("priority", 2, "process priority (1 = highest)")
+			fl.String("syscall", "", `embedded I/O syscall profile (e.g. "read_disk at 3ms (duration: 4ms)" or "random")`)
+			fl.String("arrival", "0ms", "arrival time (e.g. 0ms)")
 		},
 		args: [2]int{0, 1},
 		run: func(s *Shell, fl *pflag.FlagSet, args []string) (Result, error) {
@@ -28,14 +33,6 @@ var memoryCommands = map[string]command{
 			if name == "" {
 				return nil, errors.New("--name is required")
 			}
-			sizeStr, _ := fl.GetString("size")
-			if sizeStr == "" {
-				return nil, errors.New("--size is required")
-			}
-			size, err := config.ParseSize(sizeStr)
-			if err != nil {
-				return nil, err
-			}
 			typStr, _ := fl.GetString("type")
 			procType := memory.ProcessType(typStr)
 			if procType == memory.TypeCritical && s.k.Security != nil {
@@ -43,11 +40,65 @@ var memoryCommands = map[string]command{
 					return nil, err
 				}
 			}
-			res, err := s.k.Memory.CreateProcess(name, procType, size)
+
+			stage5Mode := fl.Changed("burst") || fl.Changed("priority") || fl.Changed("syscall") || fl.Changed("arrival")
+			sizeStr, _ := fl.GetString("size")
+			var size int64
+			if sizeStr != "" {
+				parsed, err := config.ParseSize(sizeStr)
+				if err != nil {
+					return nil, err
+				}
+				size = parsed
+			} else if !stage5Mode {
+				return nil, errors.New("--size is required")
+			}
+
+			if !stage5Mode {
+				res, err := s.k.Memory.CreateProcess(name, procType, size)
+				if err != nil {
+					return nil, err
+				}
+				if s.k.Process != nil {
+					s.k.Process.RegisterFromMemory(res.Process)
+				}
+				return CreateProcessResult{CreateProcessResult: res}, nil
+			}
+
+			burstStr, _ := fl.GetString("burst")
+			var burstMs int64 = 5
+			if burstStr != "" {
+				b, err := process.ParseDurationMs(burstStr)
+				if err != nil {
+					return nil, err
+				}
+				burstMs = b
+			}
+			arrivalStr, _ := fl.GetString("arrival")
+			arrivalMs, err := process.ParseDurationMs(arrivalStr)
 			if err != nil {
 				return nil, err
 			}
-			return CreateProcessResult{CreateProcessResult: res}, nil
+			prio, _ := fl.GetInt("priority")
+			scStr, _ := fl.GetString("syscall")
+			sc, err := process.ParseSyscall(scStr)
+			if err != nil {
+				return nil, err
+			}
+
+			res, err := s.k.Process.Create(process.CreateOptions{
+				Name:      name,
+				Type:      procType,
+				Size:      size,
+				BurstMs:   burstMs,
+				Priority:  prio,
+				ArrivalMs: arrivalMs,
+				Syscall:   sc,
+			})
+			if err != nil {
+				return nil, err
+			}
+			return ProcessCreateResult{CreateResult: res}, nil
 		},
 	},
 	"terminate_process": {
@@ -72,6 +123,9 @@ var memoryCommands = map[string]command{
 			res, err := s.k.Memory.TerminateProcess(name)
 			if err != nil {
 				return nil, err
+			}
+			if s.k.Process != nil {
+				s.k.Process.Terminate(name)
 			}
 			return TerminateProcessResult{TerminateResult: res}, nil
 		},

@@ -269,15 +269,35 @@ func (m *Manager) ExecuteStep(procName, instruction string, pageOverride *int) (
 		}
 		page = parsed
 	}
+
+	upper := strings.ToUpper(instruction)
+	writeAccess := strings.Contains(upper, "STORE") || strings.Contains(upper, "WRITE") || strings.Contains(upper, "MODIFY")
+	return m.accessPage(p, page, instruction, m.clockMs+15, writeAccess)
+}
+
+// AccessPageAt performs a dynamic page reference for procName at simulated
+// timestamp atMs (milliseconds), updating RAM frames, swap, and replacement
+// metadata (LRU timestamp, Second Chance bit R, FIFO tick).
+func (m *Manager) AccessPageAt(procName string, logicalPage int, atMs int64, writeAccess bool) (StepResult, error) {
+	p, ok := m.processes[procName]
+	if !ok {
+		return StepResult{}, fmt.Errorf("%w: %s", ErrProcessNotFound, procName)
+	}
+	if p.Type != TypeNormal {
+		return StepResult{}, fmt.Errorf("process '%s' uses contiguous reserved memory, not paging", procName)
+	}
+	return m.accessPage(p, logicalPage, fmt.Sprintf("ACCESS Página %d", logicalPage), atMs, writeAccess)
+}
+
+func (m *Manager) accessPage(p *Process, page int, instruction string, atMs int64, writeAccess bool) (StepResult, error) {
 	if page < 0 || page >= len(p.Pages) {
 		return StepResult{}, fmt.Errorf("%w: %d (valid: 0..%d)", ErrInvalidPage, page, len(p.Pages)-1)
 	}
 
-	m.clockMs += 15
+	if atMs > m.clockMs {
+		m.clockMs = atMs
+	}
 	m.accessTick++
-
-	upper := strings.ToUpper(instruction)
-	writeAccess := strings.Contains(upper, "STORE") || strings.Contains(upper, "WRITE") || strings.Contains(upper, "MODIFY")
 
 	pe := &p.Pages[page]
 	if pe.Present {

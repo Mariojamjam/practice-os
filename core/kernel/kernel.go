@@ -9,6 +9,7 @@ import (
 	"github.com/Mariojamjam/practice-os/core/config"
 	"github.com/Mariojamjam/practice-os/core/fs"
 	"github.com/Mariojamjam/practice-os/core/memory"
+	"github.com/Mariojamjam/practice-os/core/process"
 	"github.com/Mariojamjam/practice-os/core/security"
 	"github.com/Mariojamjam/practice-os/core/storage/blockio"
 	"github.com/Mariojamjam/practice-os/core/storage/device"
@@ -34,6 +35,8 @@ type Kernel struct {
 	Security *security.Manager
 	// Memory manages reserved contiguous RAM and virtual paged memory.
 	Memory *memory.Manager
+	// Process manages process lifecycles, syscalls, mutexes and scheduling.
+	Process *process.Manager
 }
 
 // New builds a kernel: the configured storage device, formatted with a
@@ -61,6 +64,11 @@ func New(cfg config.Config) (*Kernel, error) {
 	if err != nil {
 		return nil, err
 	}
+	proc := process.New(mem, process.Config{
+		Scheduler:   cfg.Process.Scheduler,
+		QuantumMs:   cfg.Process.QuantumMs,
+		DefaultSize: int64(cfg.Process.DefaultSize),
+	}, cfg.Seed)
 	sec := security.New()
 	f.SetOnWrite(func(block int64, data []byte, blockSize int) {
 		sec.RegisterBlock(block, data, blockSize)
@@ -68,7 +76,7 @@ func New(cfg config.Config) (*Kernel, error) {
 	if rootData, err := dev.Read(f.Root()); err == nil {
 		sec.RegisterBlock(f.Root(), rootData, f.BlockSize())
 	}
-	k := &Kernel{Config: cfg, FS: f, Device: dev, Defer: cfg.IO.Defer, Trace: cfg.IO.Trace, Security: sec, Memory: mem}
+	k := &Kernel{Config: cfg, FS: f, Device: dev, Defer: cfg.IO.Defer, Trace: cfg.IO.Trace, Security: sec, Memory: mem, Process: proc}
 	k.Discard()
 	return k, nil
 }

@@ -49,6 +49,7 @@ type Overrides struct {
 	Head        *int
 	DynamicSize *int64
 	PageAlg     *string
+	QuantumMs   *int64
 	ASCII       *bool
 	Animation   *string
 }
@@ -183,6 +184,9 @@ func applyOverrides(cfg *Config, o Overrides) {
 	}
 	if o.PageAlg != nil {
 		cfg.Memory.Algorithm = *o.PageAlg
+	}
+	if o.QuantumMs != nil {
+		cfg.Process.QuantumMs = *o.QuantumMs
 	}
 	if o.ASCII != nil {
 		cfg.UI.ASCII = *o.ASCII

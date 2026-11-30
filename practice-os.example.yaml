@@ -8,8 +8,10 @@
 
 # A built-in starting point: stage1 (file system: 16 blocks of 4 KB,
 # indexed), stage2 (I/O: RAID 5 of 3 HDDs, SSTF), stage3 (security:
-# single HDD, indexed, user and kernel modes) or stage4 (memory:
-# 4 MB reserved + paged virtual RAM with LRU). The keys below refine it.
+# single HDD, indexed, user and kernel modes), stage4 (memory:
+# 4 MB reserved + paged virtual RAM with LRU) or stage5 (processes:
+# Priority + Round-Robin scheduler, syscalls, mutexes and paging).
+# The keys below refine it.
 preset: stage1
 
 # Seed for anything random, so runs are reproducible.
@@ -48,6 +50,12 @@ memory:
   dynamic_size: 256KB    # paged dynamic RAM for user processes
   page_size: 4KB         # power of two from 512B to 64KB
   algorithm: lru         # page replacement: lru | second_chance | fifo
+
+# Process management and CPU scheduling.
+process:
+  scheduler: Priority_RR # Priority_RR | RR | Priority
+  quantum_ms: 2          # Round-Robin time slice in milliseconds
+  default_size: 32KB     # default virtual address space when --size is omitted
 
 # Presentation.
 ui:

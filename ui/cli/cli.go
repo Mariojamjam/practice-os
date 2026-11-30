@@ -26,7 +26,7 @@ import (
 type flags struct {
 	config, preset, image, blockSize, alloc, device, sched, dynamicSize, pageAlg, animation string
 	blocks, disks, head                                                                     int
-	seed                                                                                    int64
+	seed, quantum                                                                           int64
 	ascii                                                                                   bool
 	commands                                                                                string
 }
@@ -78,6 +78,7 @@ func NewRootCmd() *cobra.Command {
 	pf.IntVar(&f.head, "head", 0, "initial head track")
 	pf.StringVar(&f.dynamicSize, "dynamic-size", "", "dynamic virtual memory size, e.g. 16KB or 256KB")
 	pf.StringVar(&f.pageAlg, "page-alg", "", "page replacement algorithm: lru, second_chance or fifo")
+	pf.Int64Var(&f.quantum, "quantum", 0, "Round-Robin quantum in milliseconds")
 	pf.Int64Var(&f.seed, "seed", 0, "random seed")
 	pf.BoolVar(&f.ascii, "ascii", false, "draw with plain ASCII characters")
 	pf.StringVar(&f.animation, "animation", "", "TUI animation speed: off, slow, normal or fast")
@@ -179,6 +180,9 @@ func loadConfig(cmd *cobra.Command, f *flags) (config.Config, error) {
 	}
 	if changed("page-alg") {
 		o.PageAlg = &f.pageAlg
+	}
+	if changed("quantum") {
+		o.QuantumMs = &f.quantum
 	}
 	if changed("seed") {
 		o.Seed = &f.seed

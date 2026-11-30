@@ -16,6 +16,7 @@ import (
 	"github.com/Mariojamjam/practice-os/core/fs"
 	"github.com/Mariojamjam/practice-os/core/kernel"
 	"github.com/Mariojamjam/practice-os/core/memory"
+	"github.com/Mariojamjam/practice-os/core/process"
 	"github.com/Mariojamjam/practice-os/core/security"
 	"github.com/Mariojamjam/practice-os/core/storage/device"
 	"github.com/Mariojamjam/practice-os/core/storage/hdd"
@@ -39,6 +40,7 @@ type Image struct {
 	Device   Device          `json:"device"`
 	Security *security.State `json:"security,omitempty"`
 	Memory   *memory.State   `json:"memory,omitempty"`
+	Process  *process.State  `json:"process,omitempty"`
 }
 
 // Device is the saved state of one device; a RAID holds its disks.
@@ -66,9 +68,14 @@ func Save(k *kernel.Kernel, w io.Writer) error {
 		st := k.Memory.State()
 		memState = &st
 	}
+	var procState *process.State
+	if k.Process != nil {
+		st := k.Process.State()
+		procState = &st
+	}
 	img := Image{
 		Version: Version, Config: k.Config, Defer: k.Defer, Trace: k.Trace,
-		FS: k.FS.State(), Device: dev, Security: secState, Memory: memState,
+		FS: k.FS.State(), Device: dev, Security: secState, Memory: memState, Process: procState,
 	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", " ")
@@ -104,6 +111,9 @@ func Load(r io.Reader) (*kernel.Kernel, error) {
 	}
 	if img.Memory != nil && k.Memory != nil {
 		k.Memory.LoadState(*img.Memory)
+	}
+	if img.Process != nil && k.Process != nil {
+		k.Process.LoadState(*img.Process)
 	}
 	k.Defer, k.Trace = img.Defer, img.Trace
 	return k, nil

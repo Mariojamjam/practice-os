@@ -13,6 +13,7 @@ import (
 	"github.com/Mariojamjam/practice-os/core/image"
 	"github.com/Mariojamjam/practice-os/core/kernel"
 	"github.com/Mariojamjam/practice-os/core/memory"
+	"github.com/Mariojamjam/practice-os/core/process"
 	"github.com/Mariojamjam/practice-os/core/security"
 	"github.com/Mariojamjam/practice-os/core/storage/hdd"
 )
@@ -223,5 +224,29 @@ func TestMemoryRoundTrip(t *testing.T) {
 	}
 	if _, ok := got.Memory.Process("Kernel_Drv"); !ok {
 		t.Error("expected Kernel_Drv process to survive roundtrip")
+	}
+}
+
+func TestProcessRoundTrip(t *testing.T) {
+	k := build(t, func(*config.Config) {})
+	sc, err := process.ParseSyscall("read_disk at 3ms (duration: 4ms)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Process.Create(process.CreateOptions{Name: "App_Web", BurstMs: 8, Priority: 1, Syscall: sc}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Process.LockMutex("App_Web", "T1", "Buffer_Video"); err != nil {
+		t.Fatal(err)
+	}
+
+	got := roundTrip(t, k)
+	pcb, ok := got.Process.Process("App_Web")
+	if !ok || pcb.Priority != 1 || pcb.Syscall.DurationMs != 4 {
+		t.Fatalf("unexpected App_Web after roundtrip: %+v, %v", pcb, ok)
+	}
+	mxs := got.Process.Mutexes()
+	if len(mxs) != 1 || !mxs[0].Locked || mxs[0].OwnerTID != "T1" {
+		t.Fatalf("unexpected mutexes after roundtrip: %+v", mxs)
 	}
 }

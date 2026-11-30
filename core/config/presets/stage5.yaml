@@ -1,0 +1,18 @@
+# Stage 5 — Process Management, Threads, Mutexes & Priority + Round-Robin Scheduling:
+# 4 MB reserved RAM, 16 KB dynamic virtual memory (4 frames of 4 KB, LRU) and
+# Priority_RR scheduler with 2ms quantum and 32 KB default virtual address space.
+disk:
+  block_size: 4KB
+  blocks: 64
+fs:
+  alloc: indexed
+memory:
+  reserved_size: 4MB
+  kernel_size: 1MB
+  dynamic_size: 16KB
+  page_size: 4KB
+  algorithm: lru
+process:
+  scheduler: Priority_RR
+  quantum_ms: 2
+  default_size: 32KB

@@ -36,6 +36,7 @@ scripts and tests.
 | `core/config` | Settings, embedded presets, YAML loading, validation |
 | `core/kernel` | Builds the device and file system from a config; flushes, inspects |
 | `core/image` | Saves and loads the whole state as versioned JSON |
+| `core/process` | Process lifecycle, embedded syscalls, thread mutexes, Priority + Round-Robin scheduler |
 | `core/memory` | Hybrid reserved contiguous RAM, virtual paging, swap, LRU / Second Chance / FIFO |
 | `core/security` | User/kernel modes, authentication, ACLs, encryption at rest, integrity audit |
 | `core/storage/disk` | Fixed-size blocks holding real bytes |
@@ -58,8 +59,8 @@ scripts and tests.
 ## Dependency rules
 
 - `core` never imports `ui`.
-- Blocks depend only downwards: `kernel → security → fs → storage`. Future stages
-  follow the same rule (`process → memory → storage`).
+- Blocks depend only downwards: `kernel → security → fs → storage` and
+  `kernel → process → memory`.
 - Inside a block, siblings share interfaces (`device.Device`,
   `blockio.Flusher`) rather than importing each other.
 - Only `core/kernel` knows every block and wires them together.
@@ -149,6 +150,25 @@ and block-level integrity auditing:
   is full, `lru`, `second_chance`, or `fifo` selects a victim frame to evict to
   swap before loading the requested page. Partial final pages report internal
   fragmentation in bytes.
+
+## The process and scheduling model
+
+`core/process` manages Process Control Blocks (PCBs) directly on top of `core/memory`:
+
+- **Lifecycle & embedded syscalls:** Every process tracks explicit transitions
+  (`NOVO → PRONTO → EXECUTANDO → BLOQUEADO → CONCLUÍDO`), CPU burst/remaining
+  time, priority, and an optional scheduled or seeded random I/O syscall profile.
+- **Dynamic memory paging:** During `run_simulation` and `schedule`, normal
+  processes issue page references into `core/memory.AccessPageAt`, updating RAM
+  frames, swap entries, and LRU timestamps.
+- **Thread synchronization:** Threads inside a process compete for named mutexes
+  (`mutex_lock` / `mutex_unlock`). Contention transitions the requesting thread
+  automatically from `EXECUTANDO` to `BLOQUEADO` in a FIFO wait queue until unlock.
+- **Combined scheduling & metrics:** `schedule` runs a 1 ms discrete-event loop
+  supporting `Priority_RR` (preemptive multi-level priority queues with
+  Round-Robin quantum inside each level), `RR`, and `Priority`, reporting the
+  CPU timeline, I/O unblock events, waiting time (WT), turnaround time (TAT),
+  context switches, and global CPU utilization.
 
 ## State images
 

@@ -4,6 +4,7 @@ import (
 	"github.com/Mariojamjam/practice-os/core/fs"
 	"github.com/Mariojamjam/practice-os/core/fs/diag"
 	"github.com/Mariojamjam/practice-os/core/memory"
+	"github.com/Mariojamjam/practice-os/core/process"
 	"github.com/Mariojamjam/practice-os/core/security"
 	"github.com/Mariojamjam/practice-os/core/storage/blockio"
 	"github.com/Mariojamjam/practice-os/core/storage/raid"
@@ -198,6 +199,38 @@ type PageTableResult struct {
 	memory.PageTableReport
 }
 
+// ProcessCreateResult reports a Stage 5 process created with burst, priority, and syscall profile.
+type ProcessCreateResult struct {
+	process.CreateResult
+}
+
+// SimulationResult reports dynamic page accesses and syscall triggers from run_simulation.
+type SimulationResult struct {
+	process.SimulationResult
+}
+
+// MutexResult reports one thread mutex lock or unlock transition.
+type MutexResult struct {
+	process.MutexEvent
+}
+
+// MutexStatusResult reports all mutexes and wait queues.
+type MutexStatusResult struct {
+	Mutexes []process.Mutex
+}
+
+// ScheduleResult reports the full CPU timeline and scheduler metrics.
+type ScheduleResult struct {
+	process.ScheduleReport
+}
+
+// ProcessListResult reports active PCBs and threads.
+type ProcessListResult struct {
+	ClockMs   int64
+	Processes []*process.PCB
+	Threads   []process.Thread
+}
+
 func (PathResult) result()             {}
 func (SchedResult) result()            {}
 func (IOResult) result()               {}
@@ -224,3 +257,9 @@ func (MemoryCompactResult) result()    {}
 func (TranslateAddressResult) result() {}
 func (ExecuteStepResult) result()      {}
 func (PageTableResult) result()        {}
+func (ProcessCreateResult) result()    {}
+func (SimulationResult) result()       {}
+func (MutexResult) result()            {}
+func (MutexStatusResult) result()      {}
+func (ScheduleResult) result()         {}
+func (ProcessListResult) result()      {}
