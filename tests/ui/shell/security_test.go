@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Mariojamjam/practice-os/core/config"
+	"github.com/Mariojamjam/practice-os/core/kernel"
 	"github.com/Mariojamjam/practice-os/ui/render"
 	"github.com/Mariojamjam/practice-os/ui/shell"
 )
@@ -16,8 +18,22 @@ func runCommand(s *shell.Shell, line string) string {
 	return render.Result(res, render.Options{})
 }
 
+func newStage3Shell(t *testing.T) *shell.Shell {
+	t.Helper()
+	preset := "stage3"
+	cfg, err := config.Load(config.Options{Dir: t.TempDir(), Overrides: config.Overrides{Preset: &preset}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := kernel.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return shell.New(k)
+}
+
 func TestSecurityShellCommands(t *testing.T) {
-	sh := newShell(t)
+	sh := newStage3Shell(t)
 
 	// Whoami as root
 	out := runCommand(sh, "whoami")

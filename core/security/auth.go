@@ -91,6 +91,10 @@ func (m *Manager) AddUser(name, group, password string) (User, error) {
 	salt := m.newSalt()
 	u := User{Name: name, UID: m.nextUID(), GID: g.GID, Group: g.Name, Salt: salt, Hash: HashPassword(password, salt)}
 	m.users[name] = u
+	if err := m.save(); err != nil {
+		delete(m.users, name)
+		return User{}, fmt.Errorf("saving the account database: %w", err)
+	}
 	m.Log(fmt.Sprintf("New user: '%s' (UID: %d, group: '%s')", name, u.UID, g.Name))
 	return u, nil
 }
@@ -102,6 +106,10 @@ func (m *Manager) AddGroup(name string) (Group, error) {
 	}
 	g := Group{Name: name, GID: m.nextGID()}
 	m.groups[name] = g
+	if err := m.save(); err != nil {
+		delete(m.groups, name)
+		return Group{}, fmt.Errorf("saving the account database: %w", err)
+	}
 	m.Log(fmt.Sprintf("New group: '%s' (GID: %d)", name, g.GID))
 	return g, nil
 }

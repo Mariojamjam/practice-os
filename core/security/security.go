@@ -72,10 +72,9 @@ func (e *ACLError) Error() string {
 // Unwrap returns the file system error.
 func (e *ACLError) Unwrap() error { return e.underlying }
 
-// State is the session state saved in images.
+// State is the session state saved in images. Accounts are not part of
+// it: they live in /etc on the saved disk.
 type State struct {
-	Users       []User           `json:"users"`
-	Groups      []Group          `json:"groups"`
 	User        string           `json:"user"`
 	Audit       []string         `json:"audit"`
 	BlockHashes map[int64]string `json:"block_hashes"`
@@ -113,7 +112,7 @@ func (m *Manager) reseed(n int) {
 }
 
 // Mount attaches the file system whose operations run with the session's
-// credentials.
+// credentials and that holds the account database (see Load).
 func (m *Manager) Mount(f *fs.FS) {
 	m.fs = f
 	m.applyCred()
@@ -176,18 +175,12 @@ func (m *Manager) State() State {
 	for b, h := range m.blockHashes {
 		hashes[b] = h
 	}
-	return State{Users: m.Users(), Groups: m.Groups(), User: m.session.Name, Audit: m.AuditLog(), BlockHashes: hashes}
+	return State{User: m.session.Name, Audit: m.AuditLog(), BlockHashes: hashes}
 }
 
-// LoadState restores a saved state.
+// LoadState restores a saved state, after the accounts were loaded from the
+// mounted file system.
 func (m *Manager) LoadState(s State) {
-	m.users, m.groups = map[string]User{}, map[string]Group{}
-	for _, u := range s.Users {
-		m.users[u.Name] = u
-	}
-	for _, g := range s.Groups {
-		m.groups[g.Name] = g
-	}
 	m.reseed(len(m.users))
 	m.session = Guest
 	if u, ok := m.users[s.User]; ok {

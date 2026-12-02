@@ -74,18 +74,24 @@ func New(cfg config.Config) (*Kernel, error) {
 		sec.RegisterBlock(f.Root(), rootData, f.BlockSize())
 	}
 	k := &Kernel{Config: cfg, Device: dev, Defer: cfg.IO.Defer, Trace: cfg.IO.Trace, Security: sec, Memory: mem, Process: proc}
-	k.Mount(f)
+	if err := k.Mount(f); err != nil {
+		return nil, err
+	}
 	k.Discard()
 	return k, nil
 }
 
 // Mount makes f the kernel's file system: its operations run with the
-// security session's credentials and its writes update the integrity
-// record.
-func (k *Kernel) Mount(f *fs.FS) {
+// security session's credentials, its writes update the integrity record,
+// and the accounts are read from its /etc without simulated I/O.
+func (k *Kernel) Mount(f *fs.FS) error {
 	f.SetOnWrite(k.Security.RegisterBlock)
 	k.FS = f
 	k.Security.Mount(f)
+	if err := k.Inspect(k.Security.Load); err != nil {
+		return fmt.Errorf("reading the account database: %w", err)
+	}
+	return nil
 }
 
 // Flush serves every queued I/O request and reports how.

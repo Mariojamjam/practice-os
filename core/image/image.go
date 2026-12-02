@@ -107,7 +107,9 @@ func Load(r io.Reader) (*kernel.Kernel, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
-	k.Mount(f)
+	if err := k.Mount(f); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
 	if img.Security != nil && k.Security != nil {
 		k.Security.LoadState(*img.Security)
 	}
