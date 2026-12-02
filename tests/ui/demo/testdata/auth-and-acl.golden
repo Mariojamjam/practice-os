@@ -1,17 +1,16 @@
-> mkdir /sistema
-> create /sistema/config.sys "PORT=8080\nDEBUG=false\nSECRET=sys_kernel_key"
-> chmod 750 /sistema/config.sys
+> mkdir /system
+> create /system/config.sys "PORT=8080\nDEBUG=false\nSECRET=sys_kernel_key"
+> chmod 750 /system/config.sys
 > login --user carlos
-Senha: **********
-Autenticado com sucesso. Usuário: 'carlos' | Grupo: 'devs' | Modo: MODO_USUARIO
+Authenticated. User: 'carlos' | Group: 'devs' | Mode: USER_MODE
 
-> read_file /sistema/config.sys
-[SISTEMA DE SEGURANÇA - VERIFICAÇÃO DE ACL]
-Objeto      : /sistema/config.sys
-Proprietário: root (Grupo: admin)
-Permissões  : rwxr-x--- (750)
-Ação Pedida : LEITURA por 'carlos' (Grupo: devs)
+> read_file /system/config.sys
+[SECURITY - ACL CHECK]
+Object      : /system/config.sys
+Owner       : root (group: admin)
+Permissions : rwxr-x--- (750)
+Requested   : READ by 'carlos' (group: devs)
 
-[NEGADO]: O usuário 'carlos' não possui permissão de leitura no objeto '/sistema/config.sys'.
-Tentativa não autorizada registrada nos logs do sistema.
+[DENIED]: user 'carlos' has no read permission on '/system/config.sys'.
+Unauthorized attempt recorded in the system log.
 

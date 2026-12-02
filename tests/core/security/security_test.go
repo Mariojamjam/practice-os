@@ -96,7 +96,7 @@ func TestPrivilegeModes(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected privilege error in ModeUser")
 	}
-	if !strings.Contains(err.Error(), "exige Modo Kernel") {
+	if !strings.Contains(err.Error(), "needs kernel mode") {
 		t.Errorf("unexpected error message: %v", err)
 	}
 }
@@ -139,8 +139,8 @@ func TestACLPermissions(t *testing.T) {
 	if res.Granted {
 		t.Error("res.Granted must be false")
 	}
-	if !strings.Contains(res.DenialNote, "[NEGADO]") {
-		t.Errorf("expected denial note to contain [NEGADO], got: %s", res.DenialNote)
+	if !strings.Contains(res.DenialNote, "[DENIED]") {
+		t.Errorf("expected denial note to contain [DENIED], got: %s", res.DenialNote)
 	}
 
 	// Switch to a member of admin group
@@ -232,32 +232,32 @@ func TestAntivirusAndIntegrityScan(t *testing.T) {
 	for _, e := range report.Entries {
 		switch e.Path {
 		case "/normal.txt":
-			if e.Status == "[OK - Íntegro]" {
+			if e.Status == "[OK - intact]" {
 				foundNormal = true
 			}
 		case "/bad.exe":
-			if strings.Contains(e.Status, "Assinatura maliciosa") {
+			if strings.Contains(e.Status, "Malicious signature") {
 				foundMalware = true
 			}
 		case "/secret.txt":
-			if e.Status == "[OK - Criptografado e Íntegro]" {
+			if e.Status == "[OK - encrypted and intact]" {
 				foundEncrypted = true
 			}
 		case "/system.log":
-			if strings.Contains(e.Status, "Hash do bloco difere") {
+			if strings.Contains(e.Status, "Block hash differs") {
 				foundCorrupt = true
 			}
 		}
 	}
 
 	if !foundNormal {
-		t.Error("expected /normal.txt to be [OK - Íntegro]")
+		t.Error("expected /normal.txt to be [OK - intact]")
 	}
 	if !foundMalware {
 		t.Error("expected /bad.exe to trigger malicious signature alert")
 	}
 	if !foundEncrypted {
-		t.Error("expected /secret.txt to be [OK - Criptografado e Íntegro]")
+		t.Error("expected /secret.txt to be [OK - encrypted and intact]")
 	}
 	if !foundCorrupt {
 		t.Error("expected /system.log to trigger block hash discrepancy alert")

@@ -16,9 +16,9 @@ type Mode string
 
 const (
 	// ModeUser is the unprivileged user execution mode.
-	ModeUser Mode = "MODO_USUARIO"
+	ModeUser Mode = "USER_MODE"
 	// ModeKernel is the privileged kernel (root / superuser) execution mode.
-	ModeKernel Mode = "MODO_KERNEL"
+	ModeKernel Mode = "KERNEL_MODE"
 )
 
 // User represents a registered system user.
@@ -41,9 +41,9 @@ type Group struct {
 type Action string
 
 const (
-	ActionRead    Action = "LEITURA"
-	ActionWrite   Action = "ESCRITA"
-	ActionExecute Action = "EXECUÇÃO"
+	ActionRead    Action = "READ"
+	ActionWrite   Action = "WRITE"
+	ActionExecute Action = "EXECUTE"
 )
 
 // Perm represents UNIX-like 9-bit permissions (e.g. 0750).
@@ -136,7 +136,7 @@ type PrivilegeError struct {
 }
 
 func (e *PrivilegeError) Error() string {
-	return fmt.Sprintf("a operação '%s' é crítica e exige Modo Kernel (Superusuário/Root). Modo atual: %s", e.Op, e.Mode)
+	return fmt.Sprintf("operation '%s' is privileged and needs kernel mode (root); current mode: %s", e.Op, e.Mode)
 }
 
 // State represents the serialized security state for session images.
@@ -218,7 +218,7 @@ func (m *Manager) CurrentUser() User {
 	return m.currentUser
 }
 
-// CurrentMode returns the current execution mode (MODO_USUARIO or MODO_KERNEL).
+// CurrentMode returns the current execution mode (USER_MODE or KERNEL_MODE).
 func (m *Manager) CurrentMode() Mode {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -230,7 +230,7 @@ func (m *Manager) RequireKernelMode(op string) error {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if m.mode != ModeKernel {
-		msg := fmt.Sprintf("Tentativa não autorizada de executar operação crítica '%s' em %s", op, m.mode)
+		msg := fmt.Sprintf("Unauthorized attempt to run privileged operation '%s' in %s", op, m.mode)
 		m.logAuditLocked(msg)
 		return &PrivilegeError{Op: op, Mode: m.mode}
 	}

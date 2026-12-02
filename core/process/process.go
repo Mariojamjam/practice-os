@@ -19,11 +19,11 @@ import (
 type ProcessState string
 
 const (
-	StateNew     ProcessState = "NOVO"
-	StateReady   ProcessState = "PRONTO"
-	StateRunning ProcessState = "EXECUTANDO"
-	StateBlocked ProcessState = "BLOQUEADO"
-	StateDone    ProcessState = "CONCLUÍDO"
+	StateNew     ProcessState = "NEW"
+	StateReady   ProcessState = "READY"
+	StateRunning ProcessState = "RUNNING"
+	StateBlocked ProcessState = "BLOCKED"
+	StateDone    ProcessState = "TERMINATED"
 )
 
 // SyscallMode specifies whether a process triggers scheduled, random, or no I/O syscalls.
@@ -150,7 +150,7 @@ func (m *Manager) Config() Config { return m.cfg }
 // ClockMs returns the current simulated CPU clock in milliseconds.
 func (m *Manager) ClockMs() int64 { return m.clockMs }
 
-// Create allocates memory via mem, creates a PCB, and transitions NOVO -> PRONTO.
+// Create allocates memory via mem, creates a PCB, and transitions NEW -> READY.
 func (m *Manager) Create(opts CreateOptions) (CreateResult, error) {
 	if opts.Type == "" {
 		opts.Type = memory.TypeNormal
@@ -291,7 +291,7 @@ func (m *Manager) checkUnblocks() {
 		if p.State == StateBlocked && p.UnblockAtMs > 0 && m.clockMs >= p.UnblockAtMs {
 			p.State = StateReady
 			p.BlockedReason = ""
-			p.Transitions = append(p.Transitions, fmt.Sprintf("%s -> %s (E/S concluída)", StateBlocked, StateReady))
+			p.Transitions = append(p.Transitions, fmt.Sprintf("%s -> %s (I/O done)", StateBlocked, StateReady))
 		}
 	}
 }

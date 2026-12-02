@@ -46,7 +46,7 @@ var securityCommands = map[string]command{
 			prev := s.k.Security.CurrentUser().Username
 			s.k.Security.Logout()
 			return MessageResult{
-				Text: fmt.Sprintf("Sessão encerrada para '%s'. Retornado para 'root' | Modo: MODO_KERNEL", prev),
+				Text: fmt.Sprintf("Session closed for '%s'. Back to 'root' | Mode: KERNEL_MODE", prev),
 			}, nil
 		},
 	},
@@ -79,7 +79,7 @@ var securityCommands = map[string]command{
 				return nil, err
 			}
 			return MessageResult{
-				Text: fmt.Sprintf("Usuário '%s' cadastrado com sucesso (UID: %d, Grupo: '%s').", u.Username, u.UID, u.Group),
+				Text: fmt.Sprintf("User '%s' created (UID: %d, group: '%s').", u.Username, u.UID, u.Group),
 			}, nil
 		},
 	},
@@ -95,7 +95,7 @@ var securityCommands = map[string]command{
 				return nil, err
 			}
 			return MessageResult{
-				Text: fmt.Sprintf("Grupo '%s' cadastrado com sucesso (GID: %d).", g.Name, g.GID),
+				Text: fmt.Sprintf("Group '%s' created (GID: %d).", g.Name, g.GID),
 			}, nil
 		},
 	},
@@ -246,7 +246,7 @@ var securityCommands = map[string]command{
 				return nil, err
 			}
 			return MessageResult{
-				Text: fmt.Sprintf("Bloco físico %d corrompido diretamente.", b),
+				Text: fmt.Sprintf("Physical block %d overwritten directly.", b),
 			}, nil
 		},
 	},
@@ -262,7 +262,7 @@ var securityCommands = map[string]command{
 				return nil, err
 			}
 			return MessageResult{
-				Text: fmt.Sprintf("Bloco físico %d do arquivo '%s' modificado diretamente (sem atualização de hash oficial).", b, args[0]),
+				Text: fmt.Sprintf("Physical block %d of '%s' modified directly (official hash not updated).", b, args[0]),
 			}, nil
 		},
 	},

@@ -51,7 +51,7 @@ func threadKey(procName, tid string) string {
 	return procName + ":" + tid
 }
 
-// CreateThread registers a new thread in PRONTO state inside procName.
+// CreateThread registers a new thread in READY state inside procName.
 func (m *Manager) CreateThread(procName, tid string) (Thread, error) {
 	p, ok := m.procs[procName]
 	if !ok {
@@ -76,7 +76,7 @@ func (m *Manager) CreateThread(procName, tid string) (Thread, error) {
 
 // LockMutex attempts to acquire mutexName for thread tid of procName. If the
 // mutex is already held by another thread, tid transitions automatically from
-// EXECUTANDO to BLOQUEADO and enters the mutex wait queue.
+// RUNNING to BLOCKED and enters the mutex wait queue.
 func (m *Manager) LockMutex(procName, tid, mutexName string) (MutexEvent, error) {
 	p, ok := m.procs[procName]
 	if !ok {
@@ -126,7 +126,7 @@ func (m *Manager) LockMutex(procName, tid, mutexName string) (MutexEvent, error)
 		}, nil
 	}
 
-	// Mutex is already held: automatic EXECUTANDO -> BLOQUEADO transition.
+	// Mutex is already held: automatic RUNNING -> BLOCKED transition.
 	th.State = StateBlocked
 	th.WaitingMutex = mutexName
 	mx.WaitQueue = append(mx.WaitQueue, ThreadRef{

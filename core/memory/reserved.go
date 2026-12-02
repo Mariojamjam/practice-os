@@ -63,12 +63,12 @@ func (m *Manager) allocReserved(name string, pid int, size int64) (ReservedSegme
 	st := m.ReservedStatus()
 	if st.FreeSize >= size {
 		return ReservedSegment{}, fmt.Errorf(
-			"%w: %d bytes livres em %d fragmentos (maior bloco contíguo: %d bytes, requisitado: %d bytes); execute compactação",
+			"%w: %d bytes free in %d holes (largest contiguous hole: %d bytes, requested: %d bytes); run memory_compact",
 			ErrOutOfReserved, st.FreeSize, st.FreeHoleCount, st.LargestFreeSize, size,
 		)
 	}
 	return ReservedSegment{}, fmt.Errorf(
-		"%w: espaço livre total (%d bytes) menor que o requisitado (%d bytes)",
+		"%w: total free space (%d bytes) is smaller than the request (%d bytes)",
 		ErrOutOfReserved, st.FreeSize, size,
 	)
 }

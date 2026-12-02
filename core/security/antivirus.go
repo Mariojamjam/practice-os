@@ -114,8 +114,8 @@ func (m *Manager) Scan(f *fs.FS, dev device.Device, rootPath string) (ScanReport
 		if corrupted {
 			report.Entries = append(report.Entries, ScanFileEntry{
 				Path:    file.Path,
-				Status:  "[ALERTA] Hash do bloco difere do registro oficial!",
-				Details: "Possível modificação direta não autorizada no bloco do disco.",
+				Status:  "[ALERT] Block hash differs from the official record!",
+				Details: "Possible unauthorized direct modification of the disk block.",
 			})
 			continue
 		}
@@ -139,8 +139,8 @@ func (m *Manager) Scan(f *fs.FS, dev device.Device, rootPath string) (ScanReport
 		if hasMalware {
 			report.Entries = append(report.Entries, ScanFileEntry{
 				Path:    file.Path,
-				Status:  "[ALERTA] Assinatura maliciosa detectada!",
-				Details: "Assinatura de ameaça identificada no arquivo.",
+				Status:  "[ALERT] Malicious signature detected!",
+				Details: "A threat signature was found in the file.",
 			})
 			continue
 		}
@@ -149,12 +149,12 @@ func (m *Manager) Scan(f *fs.FS, dev device.Device, rootPath string) (ScanReport
 		if m.IsFileEncrypted(file.Path) || IsEncrypted(content) {
 			report.Entries = append(report.Entries, ScanFileEntry{
 				Path:   file.Path,
-				Status: "[OK - Criptografado e Íntegro]",
+				Status: "[OK - encrypted and intact]",
 			})
 		} else {
 			report.Entries = append(report.Entries, ScanFileEntry{
 				Path:   file.Path,
-				Status: "[OK - Íntegro]",
+				Status: "[OK - intact]",
 			})
 		}
 	}
@@ -207,6 +207,6 @@ func (m *Manager) CorruptFile(f *fs.FS, dev device.Device, filePath string) (int
 		return -1, err
 	}
 
-	m.LogAudit(fmt.Sprintf("ALERTA: Modificação direta não autorizada no bloco %d do arquivo '%s'", targetBlock, filePath))
+	m.LogAudit(fmt.Sprintf("ALERT: unauthorized direct modification of block %d of '%s'", targetBlock, filePath))
 	return targetBlock, nil
 }

@@ -174,7 +174,7 @@ func (m *Manager) Schedule(alg ScheduleAlgorithm, quantumMs int64) (ScheduleRepo
 			if p.State == StateBlocked && t >= p.UnblockAtMs {
 				p.State = StateReady
 				p.BlockedReason = ""
-				p.Transitions = append(p.Transitions, fmt.Sprintf("%s -> %s (E/S concluída)", StateBlocked, StateReady))
+				p.Transitions = append(p.Transitions, fmt.Sprintf("%s -> %s (I/O done)", StateBlocked, StateReady))
 				qk := queueKey(p, normAlg)
 				queues[qk] = append(queues[qk], p)
 				timeline = append(timeline, TimelineEvent{

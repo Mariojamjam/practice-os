@@ -27,32 +27,32 @@ func TestProcessSimulationAndMutexShellCommands(t *testing.T) {
 	sh := newStage5Shell(t)
 
 	out := runCommand(sh, `create_process --name "App_Web" --burst 8ms --priority 1 --syscall "read_disk at 3ms (duration: 4ms)"`)
-	if !strings.Contains(out, "[CRIAÇÃO DE PROCESSO] PID: 101") || !strings.Contains(out, "Estado Inicial: PRONTO") {
+	if !strings.Contains(out, "[PROCESS CREATED] PID: 101") || !strings.Contains(out, "Initial state : READY") {
 		t.Fatalf("unexpected create_process output: %s", out)
 	}
 
 	out = runCommand(sh, `create_process --name "App_Render" --burst 5ms --priority 2 --syscall "random"`)
-	if !strings.Contains(out, "Evento Aleatório Habilitado") {
+	if !strings.Contains(out, "random event enabled") {
 		t.Fatalf("unexpected random syscall output: %s", out)
 	}
 
 	out = runCommand(sh, "run_simulation --process App_Web --steps 3 --pages 2,7,4")
-	if !strings.Contains(out, "[RESUMO DA GERÊNCIA DE MEMÓRIA (RAM DINÂMICA)]") || !strings.Contains(out, "[SYSCALL DETECTADA]") {
+	if !strings.Contains(out, "[DYNAMIC RAM SUMMARY]") || !strings.Contains(out, "[SYSCALL]") {
 		t.Fatalf("unexpected run_simulation output: %s", out)
 	}
 
 	out = runCommand(sh, "mutex_lock --process App_Render --thread T1 --mutex Buffer_Video")
-	if !strings.Contains(out, "T1 adquire o Mutex") {
+	if !strings.Contains(out, "T1 acquires the mutex") {
 		t.Fatalf("unexpected mutex_lock T1: %s", out)
 	}
 
 	out = runCommand(sh, "mutex_lock --process App_Render --thread T2 --mutex Buffer_Video")
-	if !strings.Contains(out, "EXECUTANDO -> BLOQUEADO (Aguardando Mutex)") {
+	if !strings.Contains(out, "RUNNING -> BLOCKED (waiting for mutex)") {
 		t.Fatalf("unexpected mutex_lock T2: %s", out)
 	}
 
 	out = runCommand(sh, "ps")
-	if !strings.Contains(out, "[TABELA DE PROCESSOS]") || !strings.Contains(out, "BLOQUEADO") {
+	if !strings.Contains(out, "[PROCESS TABLE]") || !strings.Contains(out, "BLOCKED") {
 		t.Fatalf("unexpected ps output: %s", out)
 	}
 }
@@ -66,14 +66,14 @@ func TestScheduleShellCommand(t *testing.T) {
 
 	out := runCommand(sh, "schedule --algorithm Priority_RR --quantum 2ms")
 	for _, want := range []string{
-		"Fila de Pronto Inicial:",
-		"--- LINHA DO TEMPO DA CPU ---",
-		"Evento E/S: PID 101 encerra read_disk",
-		"METRICAS FINAIS DO ESCALONADOR",
-		"Tempo Médio de Espera (AWT)",
-		"Tempo Médio de Retorno (ATT)",
-		"Trocas de Contexto Totais",
-		"Utilização Global da CPU     : 100%",
+		"Initial ready queue:",
+		"--- CPU TIMELINE ---",
+		"I/O event: PID 101 finishes read_disk",
+		"FINAL SCHEDULER METRICS",
+		"Average waiting time (AWT)",
+		"Average turnaround time (ATT)",
+		"Context switches",
+		"CPU utilization               : 100%",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("schedule output missing %q:\n%s", want, out)

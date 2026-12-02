@@ -213,7 +213,7 @@ func TestMemoryRoundTrip(t *testing.T) {
 	if _, err := k.Memory.CreateProcess("Browser", memory.TypeNormal, 10*config.KB); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Memory.ExecuteStep("Browser", "LOAD_DATA Página 1", nil); err != nil {
+	if _, err := k.Memory.ExecuteStep("Browser", "LOAD_DATA page 1", nil); err != nil {
 		t.Fatal(err)
 	}
 

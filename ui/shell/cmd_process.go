@@ -65,7 +65,7 @@ var processCommands = map[string]command{
 				return nil, err
 			}
 			return MessageResult{
-				Text: fmt.Sprintf("Thread %s criada no processo '%s' (PID %d) | Estado: %s", th.TID, th.ProcessName, th.PID, th.State),
+				Text: fmt.Sprintf("Thread %s created in process '%s' (PID %d) | State: %s", th.TID, th.ProcessName, th.PID, th.State),
 			}, nil
 		},
 	},

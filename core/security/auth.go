@@ -45,14 +45,14 @@ func (m *Manager) Login(username, password string) (*User, error) {
 
 	u, ok := m.users[username]
 	if !ok {
-		m.logAuditLocked(fmt.Sprintf("Falha de autenticação: usuário '%s' não encontrado", username))
+		m.logAuditLocked(fmt.Sprintf("Authentication failed: user '%s' not found", username))
 		return nil, ErrUserNotFound
 	}
 
 	if password != "" {
 		expected := HashPassword(password, u.Salt)
 		if expected != u.Password {
-			m.logAuditLocked(fmt.Sprintf("Falha de autenticação: senha incorreta para usuário '%s'", username))
+			m.logAuditLocked(fmt.Sprintf("Authentication failed: wrong password for user '%s'", username))
 			return nil, ErrInvalidPassword
 		}
 	}
@@ -64,7 +64,7 @@ func (m *Manager) Login(username, password string) (*User, error) {
 		m.mode = ModeUser
 	}
 
-	m.logAuditLocked(fmt.Sprintf("Autenticado com sucesso. Usuário: '%s' | Grupo: '%s' | Modo: %s", u.Username, u.Group, m.mode))
+	m.logAuditLocked(fmt.Sprintf("Authenticated. User: '%s' | Group: '%s' | Mode: %s", u.Username, u.Group, m.mode))
 	return &u, nil
 }
 
@@ -77,7 +77,7 @@ func (m *Manager) Logout() User {
 	root := m.users["root"]
 	m.currentUser = root
 	m.mode = ModeKernel
-	m.logAuditLocked(fmt.Sprintf("Sessão encerrada para '%s'. Retornado para 'root' | Modo: MODO_KERNEL", prev.Username))
+	m.logAuditLocked(fmt.Sprintf("Session closed for '%s'. Back to 'root' | Mode: KERNEL_MODE", prev.Username))
 	return root
 }
 
@@ -113,7 +113,7 @@ func (m *Manager) AddUser(username, group, password string) (*User, error) {
 		Password: HashPassword(password, salt),
 	}
 	m.users[username] = u
-	m.logAuditLocked(fmt.Sprintf("Novo usuário cadastrado: '%s' (UID: %d, Grupo: '%s')", username, uid, group))
+	m.logAuditLocked(fmt.Sprintf("New user: '%s' (UID: %d, group: '%s')", username, uid, group))
 	return &u, nil
 }
 
@@ -129,7 +129,7 @@ func (m *Manager) AddGroup(name string) (*Group, error) {
 	gid := 1000 + len(m.groups)
 	g := Group{GID: gid, Name: name}
 	m.groups[name] = g
-	m.logAuditLocked(fmt.Sprintf("Novo grupo cadastrado: '%s' (GID: %d)", name, gid))
+	m.logAuditLocked(fmt.Sprintf("New group: '%s' (GID: %d)", name, gid))
 	return &g, nil
 }
 

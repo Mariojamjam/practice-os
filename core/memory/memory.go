@@ -165,7 +165,7 @@ func New(cfg Config) (*Manager, error) {
 			Start:       0,
 			Size:        cfg.KernelSize,
 			Occupied:    true,
-			ProcessName: "Núcleo Base do SO",
+			ProcessName: "OS kernel base",
 			KernelBase:  true,
 		})
 	}

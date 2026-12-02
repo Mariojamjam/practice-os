@@ -286,7 +286,7 @@ func (m *Manager) AccessPageAt(procName string, logicalPage int, atMs int64, wri
 	if p.Type != TypeNormal {
 		return StepResult{}, fmt.Errorf("process '%s' uses contiguous reserved memory, not paging", procName)
 	}
-	return m.accessPage(p, logicalPage, fmt.Sprintf("ACCESS Página %d", logicalPage), atMs, writeAccess)
+	return m.accessPage(p, logicalPage, fmt.Sprintf("ACCESS page %d", logicalPage), atMs, writeAccess)
 }
 
 func (m *Manager) accessPage(p *Process, page int, instruction string, atMs int64, writeAccess bool) (StepResult, error) {
@@ -363,7 +363,7 @@ func (m *Manager) accessPage(p *Process, page int, instruction string, atMs int6
 }
 
 // ParsePageFromInstruction extracts the logical page index from an instruction
-// string such as "LOAD_DATA Página 2" or "STORE Page 1".
+// string such as "LOAD_DATA page 2" or "STORE page 1".
 func ParsePageFromInstruction(instruction string) (int, error) {
 	fields := strings.Fields(instruction)
 	for i := len(fields) - 1; i >= 0; i-- {
@@ -487,7 +487,7 @@ func (m *Manager) pickVictimSecondChance() (int, []string) {
 		m.clockHand = (idx + 1) % n
 		if pe.Referenced {
 			pe.Referenced = false
-			spared = append(spared, fmt.Sprintf("%s Pág.%d (Moldura %d)", f.ProcessName, f.LogicalPage, idx))
+			spared = append(spared, fmt.Sprintf("%s page %d (frame %d)", f.ProcessName, f.LogicalPage, idx))
 			continue
 		}
 		return idx, spared

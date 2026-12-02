@@ -87,7 +87,7 @@ func (m *Manager) SetPermissions(p string, perm Perm) error {
 
 	entry.Permissions = perm
 	m.acl[p] = entry
-	m.logAuditLocked(fmt.Sprintf("Permissões de '%s' alteradas para %s (%s) por '%s'", p, perm.String(), perm.Octal(), m.currentUser.Username))
+	m.logAuditLocked(fmt.Sprintf("Permissions of '%s' changed to %s (%s) by '%s'", p, perm.String(), perm.Octal(), m.currentUser.Username))
 	return nil
 }
 
@@ -120,7 +120,7 @@ func (m *Manager) SetOwner(p string, owner, group string) error {
 	}
 
 	m.acl[p] = entry
-	m.logAuditLocked(fmt.Sprintf("Proprietário de '%s' alterado para %s:%s por '%s'", p, entry.Owner, entry.Group, m.currentUser.Username))
+	m.logAuditLocked(fmt.Sprintf("Owner of '%s' changed to %s:%s by '%s'", p, entry.Owner, entry.Group, m.currentUser.Username))
 	return nil
 }
 
@@ -166,7 +166,7 @@ func (m *Manager) CheckAccess(p string, action Action) (*ACLCheckResult, error) 
 	user := m.currentUser.Username
 	userGroup := m.currentUser.Group
 	permStr := fmt.Sprintf("%s (%s)", entry.Permissions.String(), entry.Permissions.Octal())
-	actionDesc := fmt.Sprintf("%s por '%s' (Grupo: %s)", action, user, userGroup)
+	actionDesc := fmt.Sprintf("%s by '%s' (group: %s)", action, user, userGroup)
 
 	res := &ACLCheckResult{
 		Object:     p,
@@ -208,9 +208,9 @@ func (m *Manager) CheckAccess(p string, action Action) (*ACLCheckResult, error) 
 	}
 
 	if !res.Granted {
-		res.DenialNote = fmt.Sprintf("[NEGADO]: O usuário '%s' não possui permissão de %s no objeto '%s'.\nTentativa não autorizada registrada nos logs do sistema.",
+		res.DenialNote = fmt.Sprintf("[DENIED]: user '%s' has no %s permission on '%s'.\nUnauthorized attempt recorded in the system log.",
 			user, strings.ToLower(string(action)), p)
-		m.logAuditLocked(fmt.Sprintf("Acesso negado: %s em '%s' pelo usuário '%s' (Grupo: %s)", action, p, user, userGroup))
+		m.logAuditLocked(fmt.Sprintf("Access denied: %s on '%s' by user '%s' (group: %s)", action, p, user, userGroup))
 		return res, &ACLError{Check: *res}
 	}
 

@@ -121,7 +121,7 @@ The security subsystem enforces authentication, access rights, data protection,
 and block-level integrity auditing:
 
 - **Execution modes & privileges:** The system distinguishes between User Mode
-  (`MODO_USUARIO`) and Kernel Mode (`MODO_KERNEL` / root). Critical system operations
+  (`USER_MODE`) and Kernel Mode (`KERNEL_MODE` / root). Critical system operations
   (e.g., `compact`, `set_alloc`, `fail_disk`, `rebuild`) require elevated kernel privileges.
 - **Identity & authentication:** Multiple users and groups are managed with salted
   SHA-256 hashes (`salt:sha256(salt:password)`). Sessions authenticate via `login`
@@ -156,14 +156,14 @@ and block-level integrity auditing:
 `core/process` manages Process Control Blocks (PCBs) directly on top of `core/memory`:
 
 - **Lifecycle & embedded syscalls:** Every process tracks explicit transitions
-  (`NOVO → PRONTO → EXECUTANDO → BLOQUEADO → CONCLUÍDO`), CPU burst/remaining
+  (`NEW → READY → RUNNING → BLOCKED → TERMINATED`), CPU burst/remaining
   time, priority, and an optional scheduled or seeded random I/O syscall profile.
 - **Dynamic memory paging:** During `run_simulation` and `schedule`, normal
   processes issue page references into `core/memory.AccessPageAt`, updating RAM
   frames, swap entries, and LRU timestamps.
 - **Thread synchronization:** Threads inside a process compete for named mutexes
   (`mutex_lock` / `mutex_unlock`). Contention transitions the requesting thread
-  automatically from `EXECUTANDO` to `BLOQUEADO` in a FIFO wait queue until unlock.
+  automatically from `RUNNING` to `BLOCKED` in a FIFO wait queue until unlock.
 - **Combined scheduling & metrics:** `schedule` runs a 1 ms discrete-event loop
   supporting `Priority_RR` (preemptive multi-level priority queues with
   Round-Robin quantum inside each level), `RR`, and `Priority`, reporting the

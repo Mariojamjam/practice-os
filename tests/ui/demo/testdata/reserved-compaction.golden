@@ -1,39 +1,39 @@
 > create_process --name "Kernel_DiskDriver" --size 512KB --type critical
-- Alocado de forma contígua na Área Reservada: [1.0 MB até 1.5 MB] (512 KB)
+- Allocated contiguously in the reserved area: [1.0 MB to 1.5 MB] (512 KB)
 
 > create_process --name "Kernel_NetDriver" --size 1024KB --type critical
-- Alocado de forma contígua na Área Reservada: [1.5 MB até 2.5 MB] (1024 KB)
+- Allocated contiguously in the reserved area: [1.5 MB to 2.5 MB] (1024 KB)
 
 > create_process --name "Kernel_CryptoEngine" --size 512KB --type critical
-- Alocado de forma contígua na Área Reservada: [2.5 MB até 3.0 MB] (512 KB)
+- Allocated contiguously in the reserved area: [2.5 MB to 3.0 MB] (512 KB)
 
 > terminate_process --name "Kernel_NetDriver"
-[ENCERRAMENTO DE PROCESSO CRÍTICO] Processo 'Kernel_NetDriver' finalizado.
-Área de 1024 KB no intervalo [1.5 MB a 2.5 MB] liberada na Área Reservada da RAM.
+[CRITICAL PROCESS TERMINATED] Process 'Kernel_NetDriver' ended.
+1024 KB freed in the reserved area at [1.5 MB to 2.5 MB].
 
 > memory_status --reserved
---- MAPA DA ÁREA CRÍTICA/RESERVADA DA RAM (Total: 4 MB - Alocação Fixa) ---
-[0.0 MB - 1.0 MB] : Núcleo Base do SO     (1024 KB) [OCUPADO]
-[1.0 MB - 1.5 MB] : Kernel_DiskDriver     (512 KB) [OCUPADO]
-[1.5 MB - 2.5 MB] : FRAGMENTO LIVRE 1     (1024 KB) [LIVRE - LACUNA]
-[2.5 MB - 3.0 MB] : Kernel_CryptoEngine   (512 KB) [OCUPADO]
-[3.0 MB - 4.0 MB] : FRAGMENTO LIVRE 2     (1024 KB) [LIVRE - LACUNA]
+--- RESERVED RAM AREA MAP (Total: 4 MB - contiguous allocation) ---
+[0.0 MB - 1.0 MB] : OS kernel base        (1024 KB) [USED]
+[1.0 MB - 1.5 MB] : Kernel_DiskDriver     (512 KB) [USED]
+[1.5 MB - 2.5 MB] : FREE HOLE 1           (1024 KB) [FREE - HOLE]
+[2.5 MB - 3.0 MB] : Kernel_CryptoEngine   (512 KB) [USED]
+[3.0 MB - 4.0 MB] : FREE HOLE 2           (1024 KB) [FREE - HOLE]
 
---- DIAGNÓSTICO DE FRAGMENTAÇÃO EXTERNA ---
-Total de Memória Livre na Área Reservada : 2048 KB (2.0 MB)
-Maior Bloco Contíguo Disponível          : 1024 KB (1.0 MB)
-Fragmentação Externa Detectada           : SIM (2 fragmentos não contíguos)
-Status: Uma requisição contígua acima de 1024 KB falhará por ausência de bloco único.
+--- EXTERNAL FRAGMENTATION ---
+Free memory in the reserved area : 2048 KB (2.0 MB)
+Largest contiguous free block    : 1024 KB (1.0 MB)
+External fragmentation           : YES (2 non-contiguous holes)
+Status: a contiguous request larger than 1024 KB will fail: no single hole fits it.
 
 > memory_compact --reserved
-[EXECUTANDO COMPACTAÇÃO DA ÁREA RESERVADA DA RAM]
-Realocando blocos contíguos para eliminar a fragmentação externa...
-- Mapeamento de 'Kernel_CryptoEngine': [2.5 MB a 3.0 MB] -> Ajustado para: [1.5 MB a 2.0 MB]
+[COMPACTING THE RESERVED RAM AREA]
+Relocating segments to remove external fragmentation...
+- 'Kernel_CryptoEngine': [2.5 MB to 3.0 MB] -> moved to [1.5 MB to 2.0 MB]
 
---- MAPA APÓS COMPACTAÇÃO ---
-[0.0 MB - 1.0 MB] : Núcleo Base do SO     (1024 KB) [OCUPADO]
-[1.0 MB - 1.5 MB] : Kernel_DiskDriver     (512 KB) [OCUPADO]
-[1.5 MB - 2.0 MB] : Kernel_CryptoEngine   (512 KB) [OCUPADO]
-[2.0 MB - 4.0 MB] : Bloco Livre Contíguo  (2048 KB) [LIVRE]
-Resultado: Fragmentação externa eliminada. Maior bloco contíguo: 2048 KB.
+--- MAP AFTER COMPACTION ---
+[0.0 MB - 1.0 MB] : OS kernel base        (1024 KB) [USED]
+[1.0 MB - 1.5 MB] : Kernel_DiskDriver     (512 KB) [USED]
+[1.5 MB - 2.0 MB] : Kernel_CryptoEngine   (512 KB) [USED]
+[2.0 MB - 4.0 MB] : Contiguous free block (2048 KB) [FREE]
+Result: external fragmentation removed. Largest contiguous block: 2048 KB.
 

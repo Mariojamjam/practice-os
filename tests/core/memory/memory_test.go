@@ -105,7 +105,7 @@ func TestVirtualPagingAndLRU(t *testing.T) {
 	if _, err := m.CreateProcess("ProcB", memory.TypeNormal, 4*config.KB); err != nil {
 		t.Fatal(err)
 	}
-	fault, err := m.ExecuteStep("ProcB", "STORE Página 0", nil)
+	fault, err := m.ExecuteStep("ProcB", "STORE page 0", nil)
 	if err != nil || fault.Hit || !fault.Replaced || fault.Victim == nil {
 		t.Fatalf("expected replacement fault, got %+v, %v", fault, err)
 	}

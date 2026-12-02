@@ -91,7 +91,7 @@ func TestLifecyclePagingAndSyscallBlock(t *testing.T) {
 	}
 	pcb, _ := pm.Process("App_Web")
 	if pcb.State != process.StateBlocked {
-		t.Fatalf("expected App_Web state BLOQUEADO, got %s", pcb.State)
+		t.Fatalf("expected App_Web state BLOCKED, got %s", pcb.State)
 	}
 }
 
@@ -117,7 +117,7 @@ func TestThreadMutexContentionAndWakeup(t *testing.T) {
 		}
 	}
 	if t2State != process.StateBlocked {
-		t.Fatalf("expected T2 BLOQUEADO, got %s", t2State)
+		t.Fatalf("expected T2 BLOCKED, got %s", t2State)
 	}
 
 	ev3, err := pm.UnlockMutex("App_Render", "T1", "Buffer_Video")

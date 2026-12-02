@@ -183,16 +183,16 @@ The second run starts from the saved state, failed disk included.
 ### Authentication and ACL verification
 
 ```
-practice-os --preset stage3 -c 'groupadd devs; useradd carlos --group devs --password 123; mkdir /sistema; create /sistema/config.sys "root_secret"; chmod 750 /sistema/config.sys; login --user carlos --password 123; read_file /sistema/config.sys'
+practice-os --preset stage3 -c 'groupadd devs; useradd carlos --group devs --password 123; mkdir /system; create /system/config.sys "root_secret"; chmod 750 /system/config.sys; login --user carlos --password 123; read_file /system/config.sys'
 ```
 
-`carlos` logs in under user mode (`MODO_USUARIO`). Reading `/sistema/config.sys`
+`carlos` logs in under user mode (`USER_MODE`). Reading `/system/config.sys`
 (mode `750`, owned by `root:admin`) is blocked by the ACL security check.
 
 ### Encryption at rest and antivirus scan
 
 ```
-practice-os --preset stage3 -c 'useradd carlos --password 123; mkdir /home; mkdir /home/carlos; create /home/carlos/segredo.txt "meus segredos"; encrypt_file /home/carlos/segredo.txt --key "MinhaChave123"; mkdir /sistema; mkdir /sistema/logs; create /sistema/logs/app.log "sistema ok"; corrupt_block 6 "BAD DATA"; antivirus_scan /'
+practice-os --preset stage3 -c 'useradd carlos --password 123; mkdir /home; mkdir /home/carlos; create /home/carlos/secret.txt "my secrets"; encrypt_file /home/carlos/secret.txt --key "MyKey123"; mkdir /system; mkdir /system/logs; create /system/logs/app.log "system ok"; corrupt_block 6 "BAD DATA"; antivirus_scan /'
 ```
 
 The file is encrypted with AES-256-CTR and written to physical blocks.
@@ -213,10 +213,10 @@ process down and restores a single contiguous free block.
 ### Virtual memory paging, internal fragmentation and LRU
 
 ```
-practice-os --preset stage4 -c 'create_process --name "Editor_Texto" --size 12KB --type normal; execute_step --process Editor_Texto --instruction "LOAD_DATA Página 0"; execute_step --process Editor_Texto --instruction "LOAD_DATA Página 1"; execute_step --process Editor_Texto --instruction "LOAD_DATA Página 2"; create_process --name "App_Navegador" --size 10KB --type normal; execute_step --process App_Navegador --instruction "LOAD_DATA Página 1"; translate_address --process App_Navegador --page 1; execute_step --process App_Navegador --instruction "LOAD_DATA Página 2"; memory_status --virtual'
+practice-os --preset stage4 -c 'create_process --name "Text_Editor" --size 12KB --type normal; execute_step --process Text_Editor --instruction "LOAD_DATA page 0"; execute_step --process Text_Editor --instruction "LOAD_DATA page 1"; execute_step --process Text_Editor --instruction "LOAD_DATA page 2"; create_process --name "App_Browser" --size 10KB --type normal; execute_step --process App_Browser --instruction "LOAD_DATA page 1"; translate_address --process App_Browser --page 1; execute_step --process App_Browser --instruction "LOAD_DATA page 2"; memory_status --virtual'
 ```
 
-`App_Navegador` calculates 3 logical pages on demand with 2048 bytes of
+`App_Browser` calculates 3 logical pages on demand with 2048 bytes of
 internal fragmentation in its last page. When RAM fills up, accessing
 page 2 triggers a page fault and LRU swaps the oldest unused page out to disk.
 
@@ -350,7 +350,7 @@ login --user carlos --password 123
 ```
 
 ```
-encrypt_file /home/carlos/segredo.txt --key "MinhaChave123"
+encrypt_file /home/carlos/secret.txt --key "MyKey123"
 ```
 
 ```
@@ -371,11 +371,11 @@ antivirus_scan /
 | `set_page_alg ALG` | Set page replacement policy: `lru`, `second_chance` or `fifo` (Kernel mode) |
 
 ```
-create_process --name "App_Navegador" --size 10KB --type normal
+create_process --name "App_Browser" --size 10KB --type normal
 ```
 
 ```
-translate_address --process App_Navegador --page 1
+translate_address --process App_Browser --page 1
 ```
 
 ```
