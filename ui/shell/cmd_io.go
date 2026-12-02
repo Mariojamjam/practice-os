@@ -170,7 +170,13 @@ var ioCommands = map[string]command{
 			if err := r.Fail(n - 1); err != nil {
 				return nil, err
 			}
-			return FailResult{Array: r.Name(), Level: r.Level(), Disk: n}, nil
+			failed := 0
+			for i := range r.Disks() {
+				if r.Failed(i) {
+					failed++
+				}
+			}
+			return FailResult{Array: r.Name(), Level: r.Level(), Disk: n, FailedDisks: failed, TotalDisks: len(r.Disks())}, nil
 		},
 	},
 	"rebuild": {

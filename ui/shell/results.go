@@ -108,6 +108,9 @@ type FailResult struct {
 	Level int
 	// Disk is the 1-based disk number.
 	Disk int
+	// FailedDisks counts the failed disks, this one included.
+	FailedDisks int
+	TotalDisks  int
 }
 
 // RebuildResult reports the disks restored by rebuild.
