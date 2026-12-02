@@ -168,6 +168,9 @@ func (m *Manager) Create(opts CreateOptions) (CreateResult, error) {
 	if opts.ArrivalMs < 0 {
 		return CreateResult{}, fmt.Errorf("%w: arrival time cannot be negative", ErrInvalidDuration)
 	}
+	// A process cannot arrive in the past: turnaround is measured from the
+	// moment it entered the system.
+	opts.ArrivalMs = max(opts.ArrivalMs, m.clockMs)
 
 	memRes, err := m.mem.CreateProcess(opts.Name, opts.Type, size)
 	if err != nil {
@@ -234,6 +237,7 @@ func (m *Manager) RegisterFromMemory(p memory.Process) {
 		Type:        p.Type,
 		Size:        p.Size,
 		Priority:    prio,
+		ArrivalMs:   m.clockMs,
 		State:       StateReady,
 		Syscall:     SyscallSpec{Mode: SyscallNone},
 		Transitions: []string{fmt.Sprintf("%s -> %s", StateNew, StateReady)},
