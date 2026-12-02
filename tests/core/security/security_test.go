@@ -1,6 +1,7 @@
 package security_test
 
 import (
+	"bytes"
 	"errors"
 	"strings"
 	"testing"
@@ -369,5 +370,70 @@ func TestAccountsAreReadFromDisk(t *testing.T) {
 	}
 	if _, err := k.Security.Login("alice", "alicePass123"); !errors.Is(err, security.ErrUserNotFound) {
 		t.Errorf("login of a removed account = %v", err)
+	}
+}
+
+func TestWrongKeyLeavesTheFileIntact(t *testing.T) {
+	k := newTestKernel(t)
+	if err := k.FS.Create("/s", []byte("secret")); err != nil {
+		t.Fatal(err)
+	}
+	cipher, err := k.Security.EncryptFile("/s", "right")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := k.Security.DecryptFile("/s", "wrong"); !errors.Is(err, security.ErrDecryptionFailed) {
+		t.Fatalf("wrong key = %v", err)
+	}
+	if data, _ := k.FS.Read("/s"); string(data) != string(cipher) {
+		t.Fatal("a failed decryption changed the file")
+	}
+	if _, err := k.Security.EncryptFile("/s", "again"); !errors.Is(err, security.ErrAlreadyEncrypted) {
+		t.Errorf("encrypting twice = %v", err)
+	}
+	if err := k.Security.DecryptFile("/s", "right"); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := k.FS.Read("/s"); string(data) != "secret" {
+		t.Errorf("decrypted = %q", data)
+	}
+	if err := k.Security.DecryptFile("/s", "right"); !errors.Is(err, security.ErrNotEncrypted) {
+		t.Errorf("decrypting a plain file = %v", err)
+	}
+}
+
+func TestTamperedCiphertextIsRejected(t *testing.T) {
+	cipher, err := security.EncryptData([]byte("pay 100"), "k", make([]byte, 16))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range cipher {
+		bad := bytes.Clone(cipher)
+		bad[i] ^= 1
+		if _, err := security.DecryptData(bad, "k"); !errors.Is(err, security.ErrDecryptionFailed) {
+			t.Fatalf("flipping byte %d = %v", i, err)
+		}
+	}
+}
+
+// One key, two files: each gets its own IV, so equal plaintexts do not
+// give equal ciphertexts.
+func TestEachEncryptionUsesAFreshIV(t *testing.T) {
+	k := newTestKernel(t)
+	for _, p := range []string{"/a", "/b"} {
+		if err := k.FS.Create(p, []byte("same text")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := k.Security.EncryptFile("/a", "k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := k.Security.EncryptFile("/b", "k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(a, b) {
+		t.Error("two encryptions with one key produced the same ciphertext")
 	}
 }
