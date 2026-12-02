@@ -69,7 +69,7 @@ func New(cfg config.Config) (*Kernel, error) {
 		QuantumMs:   cfg.Process.QuantumMs,
 		DefaultSize: int64(cfg.Process.DefaultSize),
 	}, cfg.Seed)
-	sec := security.New()
+	sec := security.New(cfg.Seed)
 	if rootData, err := dev.Read(f.Root()); err == nil {
 		sec.RegisterBlock(f.Root(), rootData, f.BlockSize())
 	}

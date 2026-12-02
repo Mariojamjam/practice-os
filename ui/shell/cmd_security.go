@@ -15,7 +15,7 @@ import (
 // securityCommands are the security and access control commands (Stage 3).
 var securityCommands = map[string]command{
 	"login": {
-		usage: "login --user USER [--password PASS]",
+		usage: "login --user USER --password PASS",
 		flags: func(fl *pflag.FlagSet) {
 			fl.String("user", "", "username to authenticate")
 			fl.String("password", "", "user password")
@@ -30,6 +30,9 @@ var securityCommands = map[string]command{
 				return nil, errors.New("--user is required")
 			}
 			pwd, _ := fl.GetString("password")
+			if pwd == "" {
+				return nil, fmt.Errorf("%w: login --user %s --password PASSWORD", security.ErrPasswordRequired, user)
+			}
 			u, err := s.k.Security.Login(user, pwd)
 			if err != nil {
 				return nil, err
@@ -44,10 +47,9 @@ var securityCommands = map[string]command{
 	"logout": {
 		usage: "logout",
 		run: func(s *Shell, _ *pflag.FlagSet, _ []string) (Result, error) {
-			prev := s.k.Security.CurrentUser().Name
-			s.k.Security.Logout()
+			prev := s.k.Security.Logout()
 			return MessageResult{
-				Text: fmt.Sprintf("Session closed for '%s'. Back to 'root' | Mode: KERNEL_MODE", prev),
+				Text: fmt.Sprintf("Session closed for '%s'. Now 'guest' | Mode: %s", prev.Name, s.k.Security.CurrentMode()),
 			}, nil
 		},
 	},

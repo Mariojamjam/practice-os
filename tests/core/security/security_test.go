@@ -23,7 +23,7 @@ func newTestKernel(t *testing.T) *kernel.Kernel {
 }
 
 func TestPasswordHashingAndAuth(t *testing.T) {
-	sec := security.New()
+	sec := security.New(1)
 
 	// Initial default state
 	if sec.CurrentUser().Name != "root" {
@@ -70,15 +70,15 @@ func TestPasswordHashingAndAuth(t *testing.T) {
 		t.Errorf("expected ModeUser for alice, got %s", sec.CurrentMode())
 	}
 
-	// Logout returns to root in ModeKernel
-	root := sec.Logout()
-	if root.Name != "root" || sec.CurrentMode() != security.ModeKernel {
-		t.Errorf("expected return to root in ModeKernel, got %s (%s)", root.Name, sec.CurrentMode())
+	// Logout leaves the unprivileged guest in ModeUser
+	prev := sec.Logout()
+	if prev.Name != "alice" || sec.CurrentUser().Name != "guest" || sec.CurrentMode() != security.ModeUser {
+		t.Errorf("after logout: previous %s, now %s (%s)", prev.Name, sec.CurrentUser().Name, sec.CurrentMode())
 	}
 }
 
 func TestPrivilegeModes(t *testing.T) {
-	sec := security.New()
+	sec := security.New(1)
 
 	// Root in Kernel Mode can perform critical operations
 	if err := sec.RequireKernelMode("compact"); err != nil {
@@ -86,7 +86,10 @@ func TestPrivilegeModes(t *testing.T) {
 	}
 
 	// Switch to user mode
-	if _, err := sec.Login("carlos", "123456"); err != nil {
+	if _, err := sec.AddUser("carlos", "devs", "carlos123"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sec.Login("carlos", "carlos123"); err != nil {
 		t.Fatalf("Login carlos: %v", err)
 	}
 	if sec.CurrentMode() != security.ModeUser {
@@ -114,7 +117,10 @@ func TestACLPermissions(t *testing.T) {
 	if err := k.FS.Chmod("/system/config.sys", 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Security.Login("carlos", "123456"); err != nil {
+	if _, err := k.Security.AddUser("carlos", "devs", "carlos123"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Security.Login("carlos", "carlos123"); err != nil {
 		t.Fatal(err)
 	}
 

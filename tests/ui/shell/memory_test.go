@@ -53,7 +53,8 @@ func TestMemoryVirtualShellCommands(t *testing.T) {
 	sh := newStage4Shell(t)
 
 	// Switch to user mode to verify normal paging works while critical compaction is blocked.
-	runCommand(sh, "login --user carlos")
+	runCommand(sh, "useradd carlos --password carlos123")
+	runCommand(sh, "login --user carlos --password carlos123")
 
 	out := runCommand(sh, `create_process --name "App_Browser" --size 10KB --type normal`)
 	if !strings.Contains(out, "2048 bytes used (50% used)") || !strings.Contains(out, "demand paging") {
@@ -65,7 +66,7 @@ func TestMemoryVirtualShellCommands(t *testing.T) {
 		t.Fatalf("expected kernel mode denial in user mode, got: %s", out)
 	}
 
-	runCommand(sh, "logout")
+	runCommand(sh, "login --user root --password root")
 	out = runCommand(sh, "set_page_alg second_chance")
 	if !strings.Contains(out, "second_chance") {
 		t.Fatalf("unexpected set_page_alg output: %s", out)

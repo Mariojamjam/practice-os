@@ -1,7 +1,6 @@
 package security
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -20,7 +19,13 @@ var (
 	ErrGroupNotFound = errors.New("group not found")
 	// ErrGroupExists means the group name is taken.
 	ErrGroupExists = errors.New("group already exists")
+	// ErrPasswordRequired means login was attempted without a password.
+	ErrPasswordRequired = errors.New("a password is required")
 )
+
+// Guest is the session after logout: an unprivileged user with no
+// account, who gets the "others" permission bits everywhere.
+var Guest = User{Name: "guest", UID: 65534, GID: 65534, Group: "guest"}
 
 // HashPassword returns hex(SHA-256(salt + ":" + password)).
 func HashPassword(password, salt string) string {
@@ -28,22 +33,26 @@ func HashPassword(password, salt string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// GenerateSalt returns 8 random bytes as hex.
-func GenerateSalt() string {
+// newSalt returns 8 bytes from the seeded source as hex.
+func (m *Manager) newSalt() string {
 	b := make([]byte, 8)
-	_, _ = rand.Read(b)
+	for i := range b {
+		b[i] = byte(m.rng.Uint32())
+	}
 	return hex.EncodeToString(b)
 }
 
-// Login authenticates a user and makes it the session's user. An empty
-// password is accepted for automation.
+// Login authenticates a user by password and makes it the session's user.
 func (m *Manager) Login(name, password string) (User, error) {
+	if password == "" {
+		return User{}, ErrPasswordRequired
+	}
 	u, ok := m.users[name]
 	if !ok {
 		m.Log(fmt.Sprintf("Authentication failed: user '%s' not found", name))
 		return User{}, ErrUserNotFound
 	}
-	if password != "" && HashPassword(password, u.Salt) != u.Hash {
+	if HashPassword(password, u.Salt) != u.Hash {
 		m.Log(fmt.Sprintf("Authentication failed: wrong password for user '%s'", name))
 		return User{}, ErrInvalidPassword
 	}
@@ -53,13 +62,14 @@ func (m *Manager) Login(name, password string) (User, error) {
 	return u, nil
 }
 
-// Logout ends the session and returns to root.
+// Logout ends the session: until the next login the session is the
+// unprivileged guest.
 func (m *Manager) Logout() User {
 	prev := m.session
-	m.session = m.users["root"]
+	m.session = Guest
 	m.applyCred()
-	m.Log(fmt.Sprintf("Session closed for '%s'. Back to 'root' | Mode: %s", prev.Name, m.CurrentMode()))
-	return m.session
+	m.Log(fmt.Sprintf("Session closed for '%s'. Now 'guest' | Mode: %s", prev.Name, m.CurrentMode()))
+	return prev
 }
 
 // AddUser creates an account in group (created if missing). An empty
@@ -78,7 +88,7 @@ func (m *Manager) AddUser(name, group, password string) (User, error) {
 	if password == "" {
 		password = "password"
 	}
-	salt := GenerateSalt()
+	salt := m.newSalt()
 	u := User{Name: name, UID: m.nextUID(), GID: g.GID, Group: g.Name, Salt: salt, Hash: HashPassword(password, salt)}
 	m.users[name] = u
 	m.Log(fmt.Sprintf("New user: '%s' (UID: %d, group: '%s')", name, u.UID, g.Name))

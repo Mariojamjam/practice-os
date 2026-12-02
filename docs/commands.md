@@ -331,8 +331,8 @@ fail_disk 2
 
 | Command | Description |
 |---|---|
-| `login --user NAME [--password PASS]` | Authenticate as user NAME |
-| `logout` | Log out to guest mode |
+| `login --user NAME --password PASS` | Authenticate as user NAME (the only built-in account is `root`, password `root`) |
+| `logout` | End the session; until the next login the session is the unprivileged `guest` |
 | `whoami` | Show current user, group, and execution mode |
 | `useradd NAME [--group GROUP] [--password PASS]` | Create a user (Kernel mode only) |
 | `groupadd NAME` | Create a user group (Kernel mode only) |

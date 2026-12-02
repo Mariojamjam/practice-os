@@ -31,7 +31,8 @@ func TestSecurityShellCommands(t *testing.T) {
 	runCommand(sh, "chmod 750 /sistema/config.sys")
 
 	// Login as carlos
-	out = runCommand(sh, "login --user carlos")
+	runCommand(sh, "useradd carlos --group devs --password carlos123")
+	out = runCommand(sh, "login --user carlos --password carlos123")
 	if !strings.Contains(out, "Authenticated.") || !strings.Contains(out, "Mode: USER_MODE") {
 		t.Fatalf("unexpected login output: %s", out)
 	}
@@ -53,9 +54,10 @@ func TestSecurityShellCommands(t *testing.T) {
 
 	// Logout
 	out = runCommand(sh, "logout")
-	if !strings.Contains(out, "Back to 'root'") {
+	if !strings.Contains(out, "Now 'guest'") || !strings.Contains(out, "USER_MODE") {
 		t.Fatalf("unexpected logout: %s", out)
 	}
+	runCommand(sh, "login --user root --password root")
 
 	// Encrypt file
 	runCommand(sh, "mkdir /home")

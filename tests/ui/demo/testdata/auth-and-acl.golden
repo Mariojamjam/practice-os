@@ -1,7 +1,13 @@
 > mkdir /system
 > create /system/config.sys "PORT=8080\nDEBUG=false\nSECRET=sys_kernel_key"
 > chmod 750 /system/config.sys
-> login --user carlos
+> groupadd devs
+Group 'devs' created (GID: 1000).
+
+> useradd carlos --group devs --password carlos123
+User 'carlos' created (UID: 1000, group: 'devs').
+
+> login --user carlos --password carlos123
 Authenticated. User: 'carlos' | Group: 'devs' | Mode: USER_MODE
 
 > read_file /system/config.sys

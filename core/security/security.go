@@ -11,6 +11,7 @@ package security
 import (
 	"errors"
 	"fmt"
+	"math/rand/v2"
 
 	"github.com/Mariojamjam/practice-os/core/fs"
 )
@@ -88,18 +89,27 @@ type Manager struct {
 	session     User
 	audit       []string
 	blockHashes map[int64]string
+	seed        int64
+	rng         *rand.Rand
 }
 
-// New returns a manager whose session is the superuser's, with the
-// default accounts: root (group admin) and carlos (group devs).
-func New() *Manager {
-	m := &Manager{users: map[string]User{}, groups: map[string]Group{}, blockHashes: map[int64]string{}}
+// New returns a manager whose session is the superuser's. The only account
+// is root (group admin, password "root"); salts of new accounts come from a
+// source seeded with seed, so runs are reproducible.
+func New(seed int64) *Manager {
+	m := &Manager{users: map[string]User{}, groups: map[string]Group{}, blockHashes: map[int64]string{}, seed: seed}
+	m.reseed(0)
 	m.groups["admin"] = Group{Name: "admin", GID: 0}
-	m.groups["devs"] = Group{Name: "devs", GID: 1000}
 	m.users["root"] = User{Name: "root", UID: fs.RootUID, GID: 0, Group: "admin", Salt: "root", Hash: HashPassword("root", "root")}
-	m.users["carlos"] = User{Name: "carlos", UID: 1000, GID: 1000, Group: "devs", Salt: "carlos", Hash: HashPassword("123456", "carlos")}
 	m.session = m.users["root"]
 	return m
+}
+
+// reseed restarts the salt source, mixed with n so that a restored state
+// does not hand out the salts its accounts already use.
+func (m *Manager) reseed(n int) {
+	s := uint64(m.seed)
+	m.rng = rand.New(rand.NewPCG(s, s^0x5eed5a17^uint64(n)))
 }
 
 // Mount attaches the file system whose operations run with the session's
@@ -178,7 +188,8 @@ func (m *Manager) LoadState(s State) {
 	for _, g := range s.Groups {
 		m.groups[g.Name] = g
 	}
-	m.session = m.users["root"]
+	m.reseed(len(m.users))
+	m.session = Guest
 	if u, ok := m.users[s.User]; ok {
 		m.session = u
 	}
