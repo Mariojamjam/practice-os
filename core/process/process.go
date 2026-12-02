@@ -59,6 +59,8 @@ var (
 	ErrInvalidSchedule = errors.New("invalid scheduling configuration")
 	ErrNoProcesses     = errors.New("no runnable processes to schedule")
 	ErrMutexNotHeld    = errors.New("mutex is not held by the specified thread")
+	ErrMutexOwned      = errors.New("mutex is already held by this thread (mutexes are not recursive)")
+	ErrThreadWaiting   = errors.New("thread is blocked waiting for a mutex")
 )
 
 // PCB is the Process Control Block for one simulated process.
@@ -256,12 +258,6 @@ func (m *Manager) Terminate(name string) {
 		}
 	}
 	for _, mx := range m.mutexes {
-		if mx.Locked && mx.OwnerProc == name {
-			mx.Locked = false
-			mx.OwnerTID = ""
-			mx.OwnerPID = 0
-			mx.OwnerProc = ""
-		}
 		var kept []ThreadRef
 		for _, w := range mx.WaitQueue {
 			if w.ProcessName != name {
@@ -269,6 +265,9 @@ func (m *Manager) Terminate(name string) {
 			}
 		}
 		mx.WaitQueue = kept
+		if mx.Locked && mx.OwnerProc == name {
+			m.handOver(mx)
+		}
 	}
 	p.State = StateDone
 	delete(m.procs, name)

@@ -88,6 +88,12 @@ func (m *Manager) LockMutex(procName, tid, mutexName string) (MutexEvent, error)
 
 	key := threadKey(procName, tid)
 	th, exists := m.threads[key]
+	if exists && th.WaitingMutex != "" {
+		return MutexEvent{}, fmt.Errorf("%w: %s (%s) waits for '%s'", ErrThreadWaiting, tid, procName, th.WaitingMutex)
+	}
+	if mx, ok := m.mutexes[mutexName]; ok && mx.Locked && mx.OwnerProc == procName && mx.OwnerTID == tid {
+		return MutexEvent{}, fmt.Errorf("%w: '%s' by %s (%s)", ErrMutexOwned, mutexName, tid, procName)
+	}
 	if !exists {
 		th = &Thread{
 			TID:         tid,
@@ -108,7 +114,7 @@ func (m *Manager) LockMutex(procName, tid, mutexName string) (MutexEvent, error)
 		m.mutexes[mutexName] = mx
 	}
 
-	if !mx.Locked || (mx.OwnerProc == procName && mx.OwnerTID == tid) {
+	if !mx.Locked {
 		mx.Locked = true
 		mx.OwnerTID = tid
 		mx.OwnerPID = p.PID
@@ -174,27 +180,35 @@ func (m *Manager) UnlockMutex(procName, tid, mutexName string) (MutexEvent, erro
 		ProcessName: p.Name,
 	}
 
-	if len(mx.WaitQueue) > 0 {
-		next := mx.WaitQueue[0]
-		mx.WaitQueue = mx.WaitQueue[1:]
-		mx.Locked = true
-		mx.OwnerTID = next.TID
-		mx.OwnerPID = next.PID
-		mx.OwnerProc = next.ProcessName
-		if nth, ok := m.threads[threadKey(next.ProcessName, next.TID)]; ok {
-			nth.State = StateReady
-			nth.WaitingMutex = ""
-		}
+	if next, ok := m.handOver(mx); ok {
 		ev.WokenTID = next.TID
 		ev.WokenPID = next.PID
 		ev.WokenProc = next.ProcessName
-	} else {
+	}
+	return ev, nil
+}
+
+// handOver gives mx to the first thread in its wait queue, which wakes up,
+// or unlocks it when nobody waits.
+func (m *Manager) handOver(mx *Mutex) (ThreadRef, bool) {
+	if len(mx.WaitQueue) == 0 {
 		mx.Locked = false
 		mx.OwnerTID = ""
 		mx.OwnerPID = 0
 		mx.OwnerProc = ""
+		return ThreadRef{}, false
 	}
-	return ev, nil
+	next := mx.WaitQueue[0]
+	mx.WaitQueue = mx.WaitQueue[1:]
+	mx.Locked = true
+	mx.OwnerTID = next.TID
+	mx.OwnerPID = next.PID
+	mx.OwnerProc = next.ProcessName
+	if nth, ok := m.threads[threadKey(next.ProcessName, next.TID)]; ok {
+		nth.State = StateReady
+		nth.WaitingMutex = ""
+	}
+	return next, true
 }
 
 // Threads returns all threads sorted by PID and TID.
