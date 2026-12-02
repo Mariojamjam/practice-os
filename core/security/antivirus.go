@@ -60,7 +60,7 @@ const (
 	statusEncrypted = "[OK - encrypted and intact]"
 	statusTampered  = "[ALERT] Block hash differs from the official record!"
 	statusMalware   = "[ALERT] Malicious signature detected!"
-	statusUnread    = "[ALERT] Directory cannot be read!"
+	statusUnread    = "[ALERT] File system metadata cannot be read!"
 	detailTampered  = "Possible unauthorized direct modification of the disk block."
 )
 
@@ -175,8 +175,20 @@ func (m *Manager) scanReserved(report *ScanReport) error {
 	return nil
 }
 
+// corrupt reports whether err comes from unreadable file system metadata.
+func corrupt(err error) bool {
+	return errors.Is(err, fs.ErrCorrupt) || errors.Is(err, alloc.ErrCorrupt)
+}
+
 func (m *Manager) scanNode(n fs.Node, report *ScanReport) error {
+	if n.Kind == fs.KindFile {
+		report.FilesAnalyzed++
+	}
 	blocks, err := m.fs.NodeBlocks(n)
+	if corrupt(err) {
+		report.Entries = append(report.Entries, ScanFileEntry{Path: n.Path, Status: statusUnread, Details: err.Error()})
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -190,7 +202,7 @@ func (m *Manager) scanNode(n fs.Node, report *ScanReport) error {
 			return nil
 		}
 		children, err := m.fs.List(n.Path)
-		if errors.Is(err, fs.ErrCorrupt) {
+		if corrupt(err) {
 			report.Entries = append(report.Entries, ScanFileEntry{Path: n.Path, Status: statusUnread, Details: err.Error()})
 			return nil
 		}
@@ -205,7 +217,6 @@ func (m *Manager) scanNode(n fs.Node, report *ScanReport) error {
 		return nil
 	}
 
-	report.FilesAnalyzed++
 	entry := ScanFileEntry{Path: n.Path, Status: statusOK}
 	switch {
 	case !ok:
@@ -214,6 +225,10 @@ func (m *Manager) scanNode(n fs.Node, report *ScanReport) error {
 		entry.Status = statusEncrypted
 	default:
 		content, err := m.fs.Read(n.Path)
+		if corrupt(err) {
+			entry.Status, entry.Details = statusUnread, err.Error()
+			break
+		}
 		if err != nil {
 			return err
 		}
