@@ -87,3 +87,12 @@ func TestMemoryVirtualShellCommands(t *testing.T) {
 		t.Fatalf("unexpected page_table output: %s", out)
 	}
 }
+
+func TestCompactingAFullReservedArea(t *testing.T) {
+	sh := newStage4Shell(t)
+	runCommand(sh, `create_process --name "Full" --size 3MB --type critical`)
+	out := runCommand(sh, "memory_compact --reserved")
+	if !strings.Contains(out, "the reserved area is full") || strings.Contains(out, "fragmentation removed") {
+		t.Errorf("compaction of a full area:\n%s", out)
+	}
+}

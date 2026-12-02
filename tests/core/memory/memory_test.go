@@ -172,3 +172,30 @@ func TestSecondChanceAndFIFO(t *testing.T) {
 		}
 	})
 }
+
+// execute_step and the process simulator advance different clocks; LRU must
+// still evict the page referenced least recently.
+func TestLRUAcrossCommands(t *testing.T) {
+	m, err := memory.New(defaultCfg(2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.CreateProcess("p", memory.TypeNormal, 3*4096); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ExecuteStep("p", "LOAD page 0", nil); err != nil {
+		t.Fatal(err)
+	}
+	for i, page := range []int{1, 0} {
+		if _, err := m.AccessPageAt("p", page, int64(i+1), false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := m.AccessPageAt("p", 2, 3, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Victim == nil || res.Victim.LogicalPage != 1 {
+		t.Errorf("victim = %+v, want page 1 (page 0 was used after it)", res.Victim)
+	}
+}
