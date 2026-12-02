@@ -97,6 +97,9 @@ type RAIDStatusResult struct {
 	Stripes [][]raid.Slot
 	// Report tells who owns each logical block.
 	Report diag.Report
+	// Unreadable explains why the file system on the array could not be
+	// read ("" when it could); Stripes and Report are then empty.
+	Unreadable string
 }
 
 // FailResult reports a simulated disk failure.

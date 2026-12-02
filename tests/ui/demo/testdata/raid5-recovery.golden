@@ -35,8 +35,6 @@ Stripe 002:
   Disk 2: [block 004: DATA '/data/sheet.csv' (block 2 - 4096 bytes used)] (lost: disk failed)
   Disk 3: [block 005: free]
 
-[RAID 5] Disk 2 has failed: block 1 rebuilt by XOR of Disk 1 and Disk 3 [OK] (x2)
-
 > read_file /data/sheet.csv
 '/data/sheet.csv': 8192 bytes (8 KB); first 64 bytes:
 00000000  41 42 43 44 45 46 47 48  49 4a 4b 4c 4d 4e 4f 50  |ABCDEFGHIJKLMNOP|

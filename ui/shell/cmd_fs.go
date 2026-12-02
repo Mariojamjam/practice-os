@@ -207,7 +207,12 @@ var fsCommands = map[string]command{
 		flags: func(fl *pflag.FlagSet) { fl.Bool("details", false, "show the block map and per-file report") },
 		run: func(s *Shell, fl *pflag.FlagSet, _ []string) (Result, error) {
 			details, _ := fl.GetBool("details")
-			r, err := diag.Analyze(s.k.FS)
+			var r diag.Report
+			err := s.k.Inspect(func() error {
+				var err error
+				r, err = diag.Analyze(s.k.FS)
+				return err
+			})
 			if err != nil {
 				return nil, err
 			}

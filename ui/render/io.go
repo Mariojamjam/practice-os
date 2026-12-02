@@ -210,6 +210,10 @@ func raidStatus(b *strings.Builder, r shell.RAIDStatusResult) {
 		title = fmt.Sprintf("[I/O - DISK DISTRIBUTION OF '%s']", r.Path)
 	}
 	b.WriteString("\n" + title + "\n")
+	if r.Unreadable != "" {
+		fmt.Fprintf(b, "The file system on the array cannot be read: %s\n", r.Unreadable)
+		return
+	}
 	if len(r.Stripes) == 0 {
 		b.WriteString("No blocks in use.\n")
 	}
