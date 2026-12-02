@@ -180,6 +180,10 @@ func memoryCompactResult(b *strings.Builder, r shell.MemoryCompactResult) {
 	}
 	b.WriteString("\n--- MAP AFTER COMPACTION ---\n")
 	renderReservedMap(b, r.After.Segments, r.After.ExternalFrag)
+	if r.After.LargestFreeSize == 0 {
+		b.WriteString("Result: the reserved area is full; there is no free space to consolidate.\n")
+		return
+	}
 	fmt.Fprintf(b, "Result: external fragmentation removed. Largest contiguous block: %s.\n",
 		formatKB(r.After.LargestFreeSize))
 }
