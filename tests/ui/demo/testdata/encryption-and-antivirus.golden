@@ -6,7 +6,7 @@
 > create /system/logs/app.log "2026-11-15 kernel boot ok"
 > encrypt_file /home/carlos/secret.txt --key "MyKey123"
 File '/home/carlos/secret.txt' encrypted.
-Written to the physical blocks: "0x84D9BDE1... (encrypted ciphertext)"
+Written to the physical blocks: "0xB61A0FA6... (encrypted ciphertext)"
 
 > corrupt_file /system/logs/app.log
 Physical block 8 of '/system/logs/app.log' modified directly (official hash not updated).

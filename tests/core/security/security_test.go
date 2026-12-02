@@ -155,15 +155,12 @@ func TestEncryptionAtRest(t *testing.T) {
 	key := "MinhaChave123"
 
 	// Encrypt
-	cipher, err := security.EncryptData(plain, key)
+	cipher, err := security.EncryptData(plain, key, make([]byte, 16))
 	if err != nil {
 		t.Fatalf("EncryptData: %v", err)
 	}
-	if string(cipher) == string(plain) {
-		t.Fatal("ciphertext must not match plaintext")
-	}
-	if !security.IsEncrypted(cipher) {
-		t.Fatal("IsEncrypted must return true for encrypted ciphertext")
+	if strings.Contains(string(cipher), string(plain)) {
+		t.Fatal("ciphertext must not contain the plaintext")
 	}
 
 	// Decrypt
@@ -176,9 +173,8 @@ func TestEncryptionAtRest(t *testing.T) {
 	}
 
 	// Decrypt with wrong key
-	wrong, _ := security.DecryptData(cipher, "WrongKey")
-	if string(wrong) == string(plain) {
-		t.Error("decryption with wrong key must not yield valid plaintext")
+	if _, err := security.DecryptData(cipher, "WrongKey"); !errors.Is(err, security.ErrDecryptionFailed) {
+		t.Errorf("wrong key = %v, want ErrDecryptionFailed", err)
 	}
 }
 
@@ -198,9 +194,7 @@ func TestAntivirusAndIntegrityScan(t *testing.T) {
 	if err := k.FS.Create(secretPath, []byte("my confidential secret")); err != nil {
 		t.Fatalf("Create secret: %v", err)
 	}
-	data, _ := k.FS.Read(secretPath)
-	cipher, _ := security.EncryptData(data, "Key123")
-	if err := k.FS.ReplaceContent(secretPath, cipher, true); err != nil {
+	if _, err := k.Security.EncryptFile(secretPath, "Key123"); err != nil {
 		t.Fatal(err)
 	}
 

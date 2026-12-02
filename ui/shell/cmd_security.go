@@ -168,21 +168,13 @@ var securityCommands = map[string]command{
 			if err != nil {
 				return nil, err
 			}
-			data, err := s.k.FS.Read(n.Path)
+			cipher, err := s.k.Security.EncryptFile(n.Path, key)
 			if err != nil {
 				return nil, err
 			}
-			cipher, err := security.EncryptData(data, key)
-			if err != nil {
-				return nil, err
-			}
-			if err := s.k.FS.ReplaceContent(n.Path, cipher, true); err != nil {
-				return nil, err
-			}
-			preview := security.FormatCipherPreview(cipher)
 			return EncryptResult{
 				Path:      n.Path,
-				CipherHex: preview,
+				CipherHex: security.FormatCipherPreview(cipher),
 			}, nil
 		},
 	},
@@ -201,15 +193,7 @@ var securityCommands = map[string]command{
 			if err != nil {
 				return nil, err
 			}
-			cipher, err := s.k.FS.Read(n.Path)
-			if err != nil {
-				return nil, err
-			}
-			plain, err := security.DecryptData(cipher, key)
-			if err != nil {
-				return nil, err
-			}
-			if err := s.k.FS.ReplaceContent(n.Path, plain, false); err != nil {
+			if err := s.k.Security.DecryptFile(n.Path, key); err != nil {
 				return nil, err
 			}
 			return DecryptResult{Path: n.Path}, nil
