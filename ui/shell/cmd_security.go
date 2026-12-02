@@ -260,19 +260,7 @@ var securityCommands = map[string]command{
 	"sec_status": {
 		usage: "sec_status",
 		run: func(s *Shell, _ *pflag.FlagSet, _ []string) (Result, error) {
-			u := s.k.Security.CurrentUser()
-			res := SecurityStatusResult{
-				CurrentUser:   u.Name,
-				CurrentGroup:  u.Group,
-				Mode:          s.k.Security.CurrentMode(),
-				Users:         s.k.Security.Users(),
-				Groups:        s.k.Security.Groups(),
-				TrackedBlocks: s.k.Security.BlockHashesCount(),
-			}
-			if res.Mode == security.ModeKernel {
-				res.AuditLog = s.k.Security.AuditLog()
-			}
-			return res, nil
+			return SecurityStatus(s.k), nil
 		},
 	},
 }

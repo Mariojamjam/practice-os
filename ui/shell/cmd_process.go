@@ -144,11 +144,7 @@ var processCommands = map[string]command{
 	"ps": {
 		usage: "ps",
 		run: func(s *Shell, _ *pflag.FlagSet, _ []string) (Result, error) {
-			return ProcessListResult{
-				ClockMs:   s.k.Process.ClockMs(),
-				Processes: s.k.Process.Processes(),
-				Threads:   s.k.Process.Threads(),
-			}, nil
+			return ProcessList(s.k), nil
 		},
 	},
 }

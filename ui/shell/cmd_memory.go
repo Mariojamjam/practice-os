@@ -145,12 +145,9 @@ var memoryCommands = map[string]command{
 			virtOnly, _ := fl.GetBool("virtual")
 			showRes := resOnly || !virtOnly
 			showVirt := virtOnly || !resOnly
-			return MemoryStatusResult{
-				ShowReserved: showRes,
-				ShowVirtual:  showVirt,
-				Reserved:     s.k.Memory.ReservedStatus(),
-				Virtual:      s.k.Memory.VirtualStatus(),
-			}, nil
+			res := MemoryStatus(s.k)
+			res.ShowReserved, res.ShowVirtual = showRes, showVirt
+			return res, nil
 		},
 	},
 	"memory_compact": {

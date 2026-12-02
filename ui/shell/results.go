@@ -3,6 +3,7 @@ package shell
 import (
 	"github.com/Mariojamjam/practice-os/core/fs"
 	"github.com/Mariojamjam/practice-os/core/fs/diag"
+	"github.com/Mariojamjam/practice-os/core/kernel"
 	"github.com/Mariojamjam/practice-os/core/memory"
 	"github.com/Mariojamjam/practice-os/core/process"
 	"github.com/Mariojamjam/practice-os/core/security"
@@ -271,3 +272,40 @@ func (MutexResult) result()            {}
 func (MutexStatusResult) result()      {}
 func (ScheduleResult) result()         {}
 func (ProcessListResult) result()      {}
+
+// SecurityStatus reports the session, the accounts and the integrity
+// record of k; the audit log only in kernel mode.
+func SecurityStatus(k *kernel.Kernel) SecurityStatusResult {
+	u := k.Security.CurrentUser()
+	res := SecurityStatusResult{
+		CurrentUser:   u.Name,
+		CurrentGroup:  u.Group,
+		Mode:          k.Security.CurrentMode(),
+		Users:         k.Security.Users(),
+		Groups:        k.Security.Groups(),
+		TrackedBlocks: k.Security.BlockHashesCount(),
+	}
+	if res.Mode == security.ModeKernel {
+		res.AuditLog = k.Security.AuditLog()
+	}
+	return res
+}
+
+// MemoryStatus reports both memory areas of k.
+func MemoryStatus(k *kernel.Kernel) MemoryStatusResult {
+	return MemoryStatusResult{
+		ShowReserved: true,
+		ShowVirtual:  true,
+		Reserved:     k.Memory.ReservedStatus(),
+		Virtual:      k.Memory.VirtualStatus(),
+	}
+}
+
+// ProcessList reports the PCBs and threads of k.
+func ProcessList(k *kernel.Kernel) ProcessListResult {
+	return ProcessListResult{
+		ClockMs:   k.Process.ClockMs(),
+		Processes: k.Process.Processes(),
+		Threads:   k.Process.Threads(),
+	}
+}

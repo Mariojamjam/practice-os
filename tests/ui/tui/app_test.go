@@ -63,20 +63,21 @@ func TestCommandsRunThroughTheShell(t *testing.T) {
 
 func TestTabs(t *testing.T) {
 	a, _ := newApp(t, func(*config.Config) {})
-	if got := strings.Join(a.Tabs(), ","); got != "FS,I/O,RAID/SSD" || a.Tab() != tui.TabFS {
+	if got := strings.Join(a.Tabs(), ","); got != "FS,I/O,RAID/SSD,Security,Memory,Processes" || a.Tab() != tui.TabFS {
 		t.Fatalf("tabs %s, active %s", got, a.Tab())
 	}
 	a.Update(key(tea.KeyTab))
 	if a.Tab() != tui.TabIO {
 		t.Errorf("after tab: %s", a.Tab())
 	}
-	a.Update(key(tea.KeyTab))
-	a.Update(key(tea.KeyTab))
+	for range len(a.Tabs()) - 1 {
+		a.Update(key(tea.KeyTab))
+	}
 	if a.Tab() != tui.TabFS {
 		t.Errorf("tab must wrap around: %s", a.Tab())
 	}
 	a.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
-	if a.Tab() != tui.TabRAID {
+	if a.Tab() != tui.TabProcesses {
 		t.Errorf("after shift+tab: %s", a.Tab())
 	}
 }
