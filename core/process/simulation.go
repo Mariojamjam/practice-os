@@ -36,6 +36,7 @@ type SyscallTrigger struct {
 	DurationMs  int64
 	UnblockAtMs int64
 	Reason      string
+	IODetail    string
 }
 
 // SimulationResult holds the trace of RunSimulation, RAM frame summary, and any
@@ -135,6 +136,7 @@ func (m *Manager) RunSimulation(procName string, steps int, explicitPages []int)
 				DurationMs:  p.Syscall.DurationMs,
 				UnblockAtMs: p.UnblockAtMs,
 				Reason:      p.BlockedReason,
+				IODetail:    m.syscallIO(p),
 			}
 			break
 		}

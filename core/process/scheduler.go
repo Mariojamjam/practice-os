@@ -49,6 +49,7 @@ type TimelineEvent struct {
 	QuantumMs   int64
 	UnblockAtMs int64
 	SyscallName string
+	IODetail    string
 	PreemptedBy int
 	QueueEmpty  bool
 }
@@ -331,6 +332,7 @@ func (m *Manager) Schedule(alg ScheduleAlgorithm, quantumMs int64) (ScheduleRepo
 				Reason:      SliceSyscall,
 				UnblockAtMs: current.UnblockAtMs,
 				SyscallName: current.Syscall.Name,
+				IODetail:    m.syscallIO(current),
 			})
 			current = nil
 

@@ -124,6 +124,26 @@ type Manager struct {
 	procs   map[string]*PCB
 	threads map[string]*Thread
 	mutexes map[string]*Mutex
+	io      IOHandler
+}
+
+// IOHandler performs the device I/O of a syscall made by process pid and
+// describes it, or returns "" when the syscall uses no disk.
+type IOHandler func(pid int, syscall string) (string, error)
+
+// SetIOHandler sets how syscalls reach the storage device.
+func (m *Manager) SetIOHandler(h IOHandler) { m.io = h }
+
+// syscallIO issues the device I/O of p's syscall.
+func (m *Manager) syscallIO(p *PCB) string {
+	if m.io == nil {
+		return ""
+	}
+	detail, err := m.io(p.PID, p.Syscall.Name)
+	if err != nil {
+		return fmt.Sprintf("I/O failed: %v", err)
+	}
+	return detail
 }
 
 // New constructs a process manager backed by mem.

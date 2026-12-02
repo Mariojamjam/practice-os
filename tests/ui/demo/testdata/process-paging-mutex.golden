@@ -27,6 +27,7 @@ Logical page 01 loaded into frame 00.
 --- EXECUTION CONTINUES (t=1ms) ---
 [SYSCALL]: PID 102 reached its 'read_disk' call at t=1ms!
 - State change: RUNNING -> BLOCKED (disk I/O).
+- Request sent to the storage device: read of disk block 38.
 - Blocked for 4ms (unblocks at t=5ms).
 - CPU released -> the scheduler picks the next process from the ready queue.
 
@@ -64,6 +65,7 @@ Logical page 05 loaded into frame 00.
 --- EXECUTION CONTINUES (t=6ms) ---
 [SYSCALL]: PID 101 reached its 'read_disk' call at t=6ms!
 - State change: RUNNING -> BLOCKED (disk I/O).
+- Request sent to the storage device: read of disk block 37.
 - Blocked for 4ms (unblocks at t=10ms).
 - CPU released -> the scheduler picks the next process from the ready queue.
 

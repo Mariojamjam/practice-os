@@ -94,6 +94,9 @@ func simulationResult(b *strings.Builder, r shell.SimulationResult) {
 		fmt.Fprintf(b, "[SYSCALL]: PID %d reached its '%s' call at t=%dms!\n",
 			sc.PID, sc.SyscallName, sc.TriggerMs)
 		fmt.Fprintf(b, "- State change: RUNNING -> BLOCKED (%s).\n", sc.Reason)
+		if sc.IODetail != "" {
+			fmt.Fprintf(b, "- Request sent to the storage device: %s.\n", sc.IODetail)
+		}
 		fmt.Fprintf(b, "- Blocked for %dms (unblocks at t=%dms).\n",
 			sc.DurationMs, sc.UnblockAtMs)
 		b.WriteString("- CPU released -> the scheduler picks the next process from the ready queue.\n")
@@ -194,8 +197,12 @@ func scheduleResult(b *strings.Builder, r shell.ScheduleResult) {
 						prefix, ev.PID, ev.QuantumMs, ev.Priority)
 				}
 			case process.SliceSyscall:
-				fmt.Fprintf(b, "%-11s Running PID %d | syscall (%s) -> BLOCKED (until t=%dms)\n",
-					prefix, ev.PID, ev.SyscallName, ev.UnblockAtMs)
+				io := ""
+				if ev.IODetail != "" {
+					io = ", " + ev.IODetail
+				}
+				fmt.Fprintf(b, "%-11s Running PID %d | syscall (%s%s) -> BLOCKED (until t=%dms)\n",
+					prefix, ev.PID, ev.SyscallName, io, ev.UnblockAtMs)
 			case process.SlicePreempted:
 				fmt.Fprintf(b, "%-11s Running PID %d | preempted by PID %d -> back to queue P%d\n",
 					prefix, ev.PID, ev.PreemptedBy, ev.Priority)

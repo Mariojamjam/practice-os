@@ -75,6 +75,7 @@ func New(cfg config.Config) (*Kernel, error) {
 	if err := k.Mount(f); err != nil {
 		return nil, err
 	}
+	proc.SetIOHandler(k.syscallIO)
 	k.Discard()
 	return k, nil
 }
@@ -113,6 +114,28 @@ func (k *Kernel) Compact() (diag.CompactResult, error) {
 	res, err := diag.Compact(k.FS)
 	k.Security.KeepEvidence(tampered, res.Moves)
 	return res, err
+}
+
+// syscallIO turns a process's disk syscall into a request on the file
+// system's device: read_disk and disk_io read a block, write_disk rewrites
+// one with its own content. The block is chosen by PID, so runs repeat.
+// Other syscalls (network, ...) use no disk.
+func (k *Kernel) syscallIO(pid int, syscall string) (string, error) {
+	dev := k.FS.Device()
+	b := int64(pid) % dev.BlockCount()
+	switch syscall {
+	case "read_disk", "disk_io":
+		_, err := dev.Read(b)
+		return fmt.Sprintf("read of disk block %d", b), err
+	case "write_disk":
+		data, err := dev.Read(b)
+		if err == nil {
+			err = dev.Write(b, data)
+		}
+		return fmt.Sprintf("write of disk block %d", b), err
+	default:
+		return "", nil
+	}
 }
 
 // Flush serves every queued I/O request and reports how.
