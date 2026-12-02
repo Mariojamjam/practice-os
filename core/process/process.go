@@ -174,6 +174,13 @@ func (m *Manager) Create(opts CreateOptions) (CreateResult, error) {
 	// moment it entered the system.
 	opts.ArrivalMs = max(opts.ArrivalMs, m.clockMs)
 
+	// The scheduler checks completion before syscalls, so a call at or after
+	// the end of the burst would never fire.
+	if sc := opts.Syscall; sc.Mode == SyscallScheduled && sc.TriggerAtMs >= opts.BurstMs {
+		return CreateResult{}, fmt.Errorf("%w: '%s' at %dms must come before the end of the %dms burst",
+			ErrInvalidSyscall, sc.Name, sc.TriggerAtMs, opts.BurstMs)
+	}
+
 	memRes, err := m.mem.CreateProcess(opts.Name, opts.Type, size)
 	if err != nil {
 		return CreateResult{}, err
