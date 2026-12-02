@@ -183,7 +183,7 @@ func (m *Manager) buildRAMSummary(touchedStatus map[int]string) []FrameSummary {
 		if mp, ok := m.mem.Process(f.ProcessName); ok && f.LogicalPage >= 0 && f.LogicalPage < len(mp.Pages) {
 			lastAccess = mp.Pages[f.LogicalPage].LastAccessMs
 		}
-		state := "RESIDENTE"
+		state := "RESIDENT"
 		if st, ok := touchedStatus[f.Frame]; ok {
 			state = st
 		}

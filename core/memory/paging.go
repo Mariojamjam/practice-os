@@ -45,6 +45,7 @@ type VictimInfo struct {
 	Frame         int
 	AgeMs         int64
 	LoadedAt      int64
+	IdleAccesses  int64
 	SecondChances []string
 }
 
@@ -272,7 +273,7 @@ func (m *Manager) ExecuteStep(procName, instruction string, pageOverride *int) (
 
 	upper := strings.ToUpper(instruction)
 	writeAccess := strings.Contains(upper, "STORE") || strings.Contains(upper, "WRITE") || strings.Contains(upper, "MODIFY")
-	return m.accessPage(p, page, instruction, m.clockMs+15, writeAccess)
+	return m.accessPage(p, page, instruction, m.clockMs+1, writeAccess)
 }
 
 // AccessPageAt performs a dynamic page reference for procName at simulated
@@ -302,6 +303,7 @@ func (m *Manager) accessPage(p *Process, page int, instruction string, atMs int6
 	pe := &p.Pages[page]
 	if pe.Present {
 		m.pageHits++
+		pe.LastUse = m.accessTick
 		pe.LastAccessMs = m.clockMs
 		pe.Referenced = true
 		if writeAccess {
@@ -398,6 +400,7 @@ func (m *Manager) bindFrame(frame int, p *Process, pe *PageEntry, dirty bool) {
 	pe.Referenced = true
 	pe.Dirty = pe.Dirty || dirty
 	pe.LoadedAt = m.accessTick
+	pe.LastUse = m.accessTick
 	pe.LastAccessMs = m.clockMs
 }
 
@@ -418,7 +421,7 @@ func (m *Manager) evictFrame() VictimInfo {
 	victimProc := m.processes[slot.ProcessName]
 	victimPage := &victimProc.Pages[slot.LogicalPage]
 
-	ageMs := m.clockMs - victimPage.LastAccessMs
+	idle := m.accessTick - victimPage.LastUse
 	loadedAt := victimPage.LoadedAt
 
 	// Save evicted page into swap.
@@ -442,20 +445,23 @@ func (m *Manager) evictFrame() VictimInfo {
 		ProcessName:   victimProc.Name,
 		LogicalPage:   victimPage.LogicalPage,
 		Frame:         victimFrame,
-		AgeMs:         ageMs,
+		IdleAccesses:  idle,
 		LoadedAt:      loadedAt,
 		SecondChances: secondChances,
 	}
 }
 
+// pickVictimLRU evicts the page whose last use is the oldest in the global
+// access sequence. The sequence counts every reference, whichever command
+// made it, so recency never depends on how commands advance the clock.
 func (m *Manager) pickVictimLRU() int {
 	bestFrame := 0
-	var bestTime int64 = 1<<62 - 1
+	var best int64 = 1<<62 - 1
 	for i, f := range m.frames {
 		p := m.processes[f.ProcessName]
 		pe := p.Pages[f.LogicalPage]
-		if pe.LastAccessMs < bestTime {
-			bestTime = pe.LastAccessMs
+		if pe.LastUse < best {
+			best = pe.LastUse
 			bestFrame = i
 		}
 	}

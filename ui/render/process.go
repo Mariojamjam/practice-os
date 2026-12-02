@@ -63,8 +63,8 @@ func simulationResult(b *strings.Builder, r shell.SimulationResult) {
 		} else {
 			fmt.Fprintf(b, "CPU accesses logical page %02d -> [PAGE FAULT!]\n", s.LogicalPage)
 			if ms.Replaced && ms.Victim != nil {
-				fmt.Fprintf(b, "%s replacement: logical page %02d of PID %d (unused for %dms) moved to swap.\n",
-					strings.ToUpper(string(r.Algorithm)), ms.Victim.LogicalPage, ms.Victim.PID, ms.Victim.AgeMs)
+				fmt.Fprintf(b, "%s replacement: logical page %02d of PID %d (unused for the last %d accesses) moved to swap.\n",
+					strings.ToUpper(string(r.Algorithm)), ms.Victim.LogicalPage, ms.Victim.PID, ms.Victim.IdleAccesses)
 			}
 			fmt.Fprintf(b, "Logical page %02d loaded into frame %02d.\n", s.LogicalPage, ms.Frame)
 		}

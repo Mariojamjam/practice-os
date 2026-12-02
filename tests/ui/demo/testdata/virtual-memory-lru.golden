@@ -73,7 +73,7 @@ App_Browser accesses logical page 2...
 
 [PAGE FAULT]: logical page 2 is missing from RAM!
 RAM is full. Running page replacement (LRU):
-- Access history: logical page 0 of PID 101 (Text_Editor) unused for 60ms (least recent).
+- Access history: logical page 0 of PID 101 (Text_Editor) is the least recently used (not referenced in the last 4 memory accesses).
 - Evicting logical page 0 of PID 101 from RAM -> saved to swap (disk).
 - Loading logical page 2 of App_Browser into physical frame 0 (dynamic RAM).
 - Page table updated: logical page 2 ---> physical frame 0.

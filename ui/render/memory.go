@@ -233,8 +233,8 @@ func executeStepResult(b *strings.Builder, r shell.ExecuteStepResult) {
 			fmt.Fprintf(b, "- Load order: logical page %d of PID %d (%s) was loaded first (ticket #%d).\n",
 				r.Victim.LogicalPage, r.Victim.PID, r.Victim.ProcessName, r.Victim.LoadedAt)
 		default:
-			fmt.Fprintf(b, "- Access history: logical page %d of PID %d (%s) unused for %dms (least recent).\n",
-				r.Victim.LogicalPage, r.Victim.PID, r.Victim.ProcessName, r.Victim.AgeMs)
+			fmt.Fprintf(b, "- Access history: logical page %d of PID %d (%s) is the least recently used (not referenced in the last %d memory accesses).\n",
+				r.Victim.LogicalPage, r.Victim.PID, r.Victim.ProcessName, r.Victim.IdleAccesses)
 		}
 		fmt.Fprintf(b, "- Evicting logical page %d of PID %d from RAM -> saved to swap (disk).\n",
 			r.Victim.LogicalPage, r.Victim.PID)

@@ -70,6 +70,7 @@ type PageEntry struct {
 	Dirty        bool  `json:"dirty"`
 	UsedBytes    int64 `json:"used_bytes"`
 	LoadedAt     int64 `json:"loaded_at"`
+	LastUse      int64 `json:"last_use"`
 	LastAccessMs int64 `json:"last_access_ms"`
 }
 
