@@ -252,6 +252,24 @@ func (m *Manager) Terminate(name string) {
 	if !ok {
 		return
 	}
+	m.release(name)
+	p.State = StateDone
+	delete(m.procs, name)
+}
+
+// finish moves p, which ran its whole burst at time at, to TERMINATED: its
+// threads end, its mutexes pass to their next waiters and its memory
+// (frames, swap or reserved segment) is freed. The PCB stays for metrics.
+func (m *Manager) finish(p *PCB, at int64) {
+	p.State = StateDone
+	p.FinishMs = at
+	p.Transitions = append(p.Transitions, fmt.Sprintf("%s -> %s", StateRunning, StateDone))
+	m.release(p.Name)
+	_, _ = m.mem.TerminateProcess(p.Name) // gone only if already freed
+}
+
+// release ends the threads of process name and frees its mutexes.
+func (m *Manager) release(name string) {
 	for k, th := range m.threads {
 		if th.ProcessName == name {
 			delete(m.threads, k)
@@ -269,8 +287,6 @@ func (m *Manager) Terminate(name string) {
 			m.handOver(mx)
 		}
 	}
-	p.State = StateDone
-	delete(m.procs, name)
 }
 
 // Process looks up one PCB by process name.

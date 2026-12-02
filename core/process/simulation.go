@@ -137,9 +137,7 @@ func (m *Manager) RunSimulation(procName string, steps int, explicitPages []int)
 		}
 
 		if p.BurstMs > 0 && p.RemainingMs == 0 {
-			p.State = StateDone
-			p.FinishMs = m.clockMs
-			p.Transitions = append(p.Transitions, fmt.Sprintf("%s -> %s", StateRunning, StateDone))
+			m.finish(p, m.clockMs)
 			res.Completed = true
 			break
 		}

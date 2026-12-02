@@ -120,6 +120,10 @@ var memoryCommands = map[string]command{
 					return nil, err
 				}
 			}
+			if pcb, ok := s.k.Process.Process(name); ok && pcb.State == process.StateDone {
+				s.k.Process.Terminate(name)
+				return MessageResult{Text: fmt.Sprintf("Process '%s' had already finished and its memory was freed then; its PCB was removed.", name)}, nil
+			}
 			res, err := s.k.Memory.TerminateProcess(name)
 			if err != nil {
 				return nil, err

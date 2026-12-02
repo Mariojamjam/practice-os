@@ -290,9 +290,7 @@ func (m *Manager) Schedule(alg ScheduleAlgorithm, quantumMs int64) (ScheduleRepo
 		// 5. Evaluate completion, syscall block, or quantum expiration.
 		switch {
 		case current.RemainingMs == 0:
-			current.State = StateDone
-			current.FinishMs = t
-			current.Transitions = append(current.Transitions, fmt.Sprintf("%s -> %s", StateRunning, StateDone))
+			m.finish(current, t)
 			qEmpty := normAlg != SchedRR && len(queues[current.Priority]) == 0 && !hasActiveInPriority(runnable, current.Priority)
 			timeline = append(timeline, TimelineEvent{
 				Kind:        EventSlice,
