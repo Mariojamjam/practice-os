@@ -85,16 +85,20 @@ func TestVirtualPagingAndLRU(t *testing.T) {
 		t.Fatalf("expected demand paging miss before access, got %+v, %v", tr, err)
 	}
 
-	// Fill all 3 frames: A:0 (t=15), A:1 (t=30), A:2 (t=45).
+	// Fill all 3 frames with A:0, A:1 (written, so dirty) and A:2.
 	for p := range 3 {
 		page := p
-		step, err := m.ExecuteStep("ProcA", "LOAD_DATA", &page)
+		instr := "LOAD_DATA"
+		if p == 1 {
+			instr = "STORE_DATA"
+		}
+		step, err := m.ExecuteStep("ProcA", instr, &page)
 		if err != nil || step.Hit || step.Replaced {
 			t.Fatalf("step %d: %+v, %v", p, step, err)
 		}
 	}
 
-	// Touch A:0 at t=60 so A:1 (t=30) becomes the LRU page!
+	// Touch A:0 so A:1 becomes the least recently used page.
 	p0 := 0
 	hit, err := m.ExecuteStep("ProcA", "LOAD_DATA", &p0)
 	if err != nil || !hit.Hit || hit.Frame != 0 {

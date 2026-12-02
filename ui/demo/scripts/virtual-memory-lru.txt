@@ -2,11 +2,12 @@
 # Virtual memory paging: internal fragmentation, address translation, and LRU swap.
 #
 # Creates background and browser processes using demand paging, loads pages
-# into the 4 frames of dynamic RAM, translates a mapped logical page, triggers
-# a page fault when RAM is full so LRU evicts the oldest page to swap, and
-# displays the virtual memory report.
+# into the 4 frames of dynamic RAM (writing to page 0, which makes it dirty),
+# translates a mapped logical page, triggers a page fault when RAM is full so
+# LRU evicts the least recently used page, written to the swap device because
+# it is dirty, and displays the virtual memory report.
 create_process --name "Text_Editor" --size 12KB --type normal
-execute_step --process Text_Editor --instruction "LOAD_DATA page 0"
+execute_step --process Text_Editor --instruction "STORE_DATA page 0"
 execute_step --process Text_Editor --instruction "LOAD_DATA page 1"
 execute_step --process Text_Editor --instruction "LOAD_DATA page 2"
 create_process --name "App_Browser" --size 10KB --type normal

@@ -48,7 +48,7 @@ Logical page 04 loaded into frame 03.
 
 --- STEP 5 (t=6ms) | Running PID 101 ---
 CPU accesses logical page 05 -> [PAGE FAULT!]
-LRU replacement: logical page 01 of PID 102 (unused for the last 5 accesses) moved to swap.
+LRU replacement: logical page 01 of PID 102 (unused for the last 5 accesses) dropped (clean).
 Logical page 05 loaded into frame 00.
 
 [DYNAMIC RAM SUMMARY]

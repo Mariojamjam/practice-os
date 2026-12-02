@@ -12,7 +12,7 @@ Logical page 2 : 4096 bytes used (100%)
 Total internal fragmentation: 0 bytes wasted.
 Status: page table created without allocating RAM frames (demand paging).
 
-> execute_step --process Text_Editor --instruction "LOAD_DATA page 0"
+> execute_step --process Text_Editor --instruction "STORE_DATA page 0"
 [CPU - MEMORY REFERENCE]
 Text_Editor accesses logical page 0...
 - Page table lookup -> logical page 0 is NOT IN RAM!
@@ -74,7 +74,7 @@ App_Browser accesses logical page 2...
 [PAGE FAULT]: logical page 2 is missing from RAM!
 RAM is full. Running page replacement (LRU):
 - Access history: logical page 0 of PID 101 (Text_Editor) is the least recently used (not referenced in the last 4 memory accesses).
-- Evicting logical page 0 of PID 101 from RAM -> saved to swap (disk).
+- Evicting logical page 0 of PID 101 from RAM -> modified (dirty), written to swap slot 0 (disk).
 - Loading logical page 2 of App_Browser into physical frame 0 (dynamic RAM).
 - Page table updated: logical page 2 ---> physical frame 0.
 
@@ -91,6 +91,6 @@ Processes in virtual memory:
 - Text_Editor (PID 101): 12 KB | 3 pages (2 in RAM, 1 in swap) | internal fragmentation: 0 bytes
 - App_Browser (PID 102): 10 KB | 3 pages (2 in RAM, 0 in swap) | internal fragmentation: 2048 bytes
 Swap area (disk): 1 page(s)
-- PID 101 (Text_Editor) : logical page 0
+- PID 101 (Text_Editor) : logical page 0 (slot 0)
 Total internal fragmentation: 2048 bytes
 

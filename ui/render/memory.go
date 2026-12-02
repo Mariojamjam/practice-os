@@ -162,7 +162,7 @@ func virtualStatus(b *strings.Builder, st memory.VirtualStatusReport) {
 	}
 	fmt.Fprintf(b, "Swap area (disk): %d page(s)\n", len(st.SwapEntries))
 	for _, sw := range st.SwapEntries {
-		fmt.Fprintf(b, "- PID %d (%s) : logical page %d\n", sw.PID, sw.ProcessName, sw.LogicalPage)
+		fmt.Fprintf(b, "- PID %d (%s) : logical page %d (slot %d)\n", sw.PID, sw.ProcessName, sw.LogicalPage, sw.Slot)
 	}
 	fmt.Fprintf(b, "Total internal fragmentation: %d bytes\n", st.InternalFrag)
 }
@@ -240,8 +240,13 @@ func executeStepResult(b *strings.Builder, r shell.ExecuteStepResult) {
 			fmt.Fprintf(b, "- Access history: logical page %d of PID %d (%s) is the least recently used (not referenced in the last %d memory accesses).\n",
 				r.Victim.LogicalPage, r.Victim.PID, r.Victim.ProcessName, r.Victim.IdleAccesses)
 		}
-		fmt.Fprintf(b, "- Evicting logical page %d of PID %d from RAM -> saved to swap (disk).\n",
-			r.Victim.LogicalPage, r.Victim.PID)
+		if r.Victim.WrittenToSwap {
+			fmt.Fprintf(b, "- Evicting logical page %d of PID %d from RAM -> modified (dirty), written to swap slot %d (disk).\n",
+				r.Victim.LogicalPage, r.Victim.PID, r.Victim.SwapSlot)
+		} else {
+			fmt.Fprintf(b, "- Evicting logical page %d of PID %d from RAM -> clean, dropped without writing (its bytes are already on disk).\n",
+				r.Victim.LogicalPage, r.Victim.PID)
+		}
 	}
 	if r.RestoredSwap {
 		fmt.Fprintf(b, "- Bringing logical page %d of %s from swap (disk) into physical frame %d (dynamic RAM).\n",
