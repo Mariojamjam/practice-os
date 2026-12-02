@@ -258,3 +258,66 @@ func TestAntivirusAndIntegrityScan(t *testing.T) {
 		t.Error("expected /system.log to trigger block hash discrepancy alert")
 	}
 }
+
+func TestLoginNeedsThePassword(t *testing.T) {
+	sec := security.New(1)
+	if _, err := sec.AddUser("alice", "devs", "alicePass123"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sec.Login("alice", ""); !errors.Is(err, security.ErrPasswordRequired) {
+		t.Errorf("empty password = %v, want ErrPasswordRequired", err)
+	}
+	if _, err := sec.Login("root", ""); !errors.Is(err, security.ErrPasswordRequired) {
+		t.Errorf("empty root password = %v, want ErrPasswordRequired", err)
+	}
+	if sec.CurrentUser().Name != "root" {
+		t.Errorf("a failed login changed the session to %s", sec.CurrentUser().Name)
+	}
+}
+
+// After logout nobody holds root: the guest only gets the "others" bits.
+func TestGuestAfterLogoutIsUnprivileged(t *testing.T) {
+	k := newTestKernel(t)
+	if err := k.FS.Create("/private", []byte("p")); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.FS.Chmod("/private", 0o600); err != nil {
+		t.Fatal(err)
+	}
+	k.Security.Logout()
+	if err := k.Security.RequireKernelMode("compact"); err == nil {
+		t.Error("guest ran a privileged operation")
+	}
+	if _, err := k.FS.Read("/private"); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("guest read a 600 file: %v", err)
+	}
+	if _, err := k.Security.Login("root", "root"); err != nil {
+		t.Fatalf("root login: %v", err)
+	}
+	if _, err := k.FS.Read("/private"); err != nil {
+		t.Errorf("root read: %v", err)
+	}
+}
+
+func TestSaltsAreSeeded(t *testing.T) {
+	salt := func(seed int64, name string) string {
+		u, err := security.New(seed).AddUser(name, "devs", "pw")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.Salt
+	}
+	first, again := salt(7, "a"), salt(7, "a")
+	if first != again {
+		t.Error("same seed gave different salts")
+	}
+	if first == salt(8, "a") {
+		t.Error("different seeds gave the same salt")
+	}
+	sec := security.New(7)
+	a, _ := sec.AddUser("a", "devs", "same")
+	b, _ := sec.AddUser("b", "devs", "same")
+	if a.Salt == b.Salt || a.Hash == b.Hash {
+		t.Error("two accounts with one password share a salt or hash")
+	}
+}
