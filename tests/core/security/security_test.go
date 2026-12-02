@@ -437,3 +437,145 @@ func TestEachEncryptionUsesAFreshIV(t *testing.T) {
 		t.Error("two encryptions with one key produced the same ciphertext")
 	}
 }
+
+func stage3Kernel(t *testing.T, strategy string) *kernel.Kernel {
+	t.Helper()
+	cfg := config.Default()
+	cfg.Disk.Blocks = 64
+	cfg.FS.Alloc = strategy
+	k, err := kernel.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+func alerts(t *testing.T, k *kernel.Kernel, p string) map[string]string {
+	t.Helper()
+	report, err := k.Security.Scan(p)
+	if err != nil {
+		t.Fatalf("Scan(%s): %v", p, err)
+	}
+	out := map[string]string{}
+	for _, e := range report.Entries {
+		if strings.HasPrefix(e.Status, "[ALERT]") {
+			out[e.Path] = e.Status + " " + e.Details
+		}
+	}
+	return out
+}
+
+func TestCompactionKeepsTamperingEvidence(t *testing.T) {
+	k := stage3Kernel(t, "contiguous")
+	for _, step := range []error{
+		k.FS.Create("/gap", make([]byte, 8192)),
+		k.FS.Create("/log", []byte("boot ok")),
+	} {
+		if step != nil {
+			t.Fatal(step)
+		}
+	}
+	if _, err := k.Security.CorruptFile(k.FS, k.Device, "/log"); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.FS.Remove("/gap", false); err != nil {
+		t.Fatal(err)
+	}
+	res, err := k.Compact()
+	if err != nil || len(res.Moves) == 0 {
+		t.Fatalf("Compact = %+v, %v", res.Moves, err)
+	}
+	if _, ok := alerts(t, k, "/")["/log"]; !ok {
+		t.Error("compaction made the tampered file look intact")
+	}
+}
+
+func TestScanChecksMetadataBlocks(t *testing.T) {
+	t.Run("inode", func(t *testing.T) {
+		k := stage3Kernel(t, "indexed")
+		if err := k.FS.Create("/f", []byte("data")); err != nil {
+			t.Fatal(err)
+		}
+		n, _ := k.FS.Stat("/f")
+		blocks, _ := k.FS.NodeBlocks(n) // inode first
+		if err := k.Security.CorruptBlock(k.Device, blocks[0], []byte("INOD garbage")); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := alerts(t, k, "/")["/f"]; !ok {
+			t.Error("tampered inode not reported")
+		}
+	})
+	t.Run("directory", func(t *testing.T) {
+		k := stage3Kernel(t, "indexed")
+		if err := k.FS.Mkdir("/d"); err != nil {
+			t.Fatal(err)
+		}
+		if err := k.FS.Create("/d/f", []byte("x")); err != nil {
+			t.Fatal(err)
+		}
+		n, _ := k.FS.Stat("/d")
+		if err := k.Security.CorruptBlock(k.Device, n.Block, []byte("junk")); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := alerts(t, k, "/")["/d"]; !ok {
+			t.Error("tampered directory not reported")
+		}
+	})
+	t.Run("allocation table", func(t *testing.T) {
+		k := stage3Kernel(t, "linked")
+		if err := k.FS.Create("/f", []byte("x")); err != nil {
+			t.Fatal(err)
+		}
+		if err := k.Security.CorruptBlock(k.Device, 0, []byte{0xFF, 0xFF}); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := alerts(t, k, "/")["[allocation table]"]; !ok {
+			t.Error("tampered FAT not reported")
+		}
+	})
+}
+
+func TestScanLimitsItselfToThePath(t *testing.T) {
+	k := stage3Kernel(t, "indexed")
+	for _, step := range []error{
+		k.FS.Mkdir("/a"), k.FS.Mkdir("/b"),
+		k.FS.Create("/a/f", []byte("fine")),
+		k.FS.Create("/b/f", []byte("fine")),
+	} {
+		if step != nil {
+			t.Fatal(step)
+		}
+	}
+	if _, err := k.Security.CorruptFile(k.FS, k.Device, "/b/f"); err != nil {
+		t.Fatal(err)
+	}
+	report, err := k.Security.Scan("/a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.FilesAnalyzed != 1 || report.Alerts() != 0 {
+		t.Errorf("scan of /a = %+v", report)
+	}
+	if _, ok := alerts(t, k, "/b")["/b/f"]; !ok {
+		t.Error("scan of /b missed the tampered file")
+	}
+}
+
+func TestSignaturesMatchExactly(t *testing.T) {
+	k := stage3Kernel(t, "indexed")
+	for _, step := range []error{
+		k.FS.Create("/notes", []byte("antivirus notes: a virus, a trojan and malware")),
+		k.FS.Create("/drop", []byte("xx"+security.Signatures[1].Pattern+"xx")),
+	} {
+		if step != nil {
+			t.Fatal(step)
+		}
+	}
+	got := alerts(t, k, "/")
+	if _, ok := got["/notes"]; ok {
+		t.Error("ordinary words flagged as malware")
+	}
+	if !strings.Contains(got["/drop"], security.Signatures[1].Name) {
+		t.Errorf("/drop = %q, want signature %s", got["/drop"], security.Signatures[1].Name)
+	}
+}
