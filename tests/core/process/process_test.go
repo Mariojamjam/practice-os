@@ -163,3 +163,100 @@ func TestPriorityRRSchedulerMetrics(t *testing.T) {
 		}
 	}
 }
+
+func create(t *testing.T, pm *process.Manager, opts process.CreateOptions) {
+	t.Helper()
+	if _, err := pm.Create(opts); err != nil {
+		t.Fatalf("Create %s: %v", opts.Name, err)
+	}
+}
+
+// A process created after a run arrives at the current clock, so its
+// turnaround counts from its creation.
+func TestSecondRunMeasuresFromArrival(t *testing.T) {
+	pm, _ := newManager(t, 8)
+	create(t, pm, process.CreateOptions{Name: "first", BurstMs: 4, Priority: 1})
+	if _, err := pm.Schedule(process.SchedPriorityRR, 2); err != nil {
+		t.Fatal(err)
+	}
+	create(t, pm, process.CreateOptions{Name: "second", BurstMs: 3, Priority: 1})
+	rep, err := pm.Schedule(process.SchedPriorityRR, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Metrics) != 1 || rep.Metrics[0].ArrivalMs != 4 || rep.Metrics[0].TurnaroundMs != 3 {
+		t.Errorf("second run metrics = %+v, want arrival 4 and turnaround 3", rep.Metrics)
+	}
+}
+
+func TestMutexMisuseIsRefused(t *testing.T) {
+	pm, _ := newManager(t, 4)
+	create(t, pm, process.CreateOptions{Name: "p", BurstMs: 5})
+	if _, err := pm.LockMutex("p", "T1", "m"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pm.LockMutex("p", "T1", "m"); !errors.Is(err, process.ErrMutexOwned) {
+		t.Errorf("relock by the owner = %v", err)
+	}
+	if _, err := pm.LockMutex("p", "T2", "m"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pm.LockMutex("p", "T2", "m"); !errors.Is(err, process.ErrThreadWaiting) {
+		t.Errorf("second wait = %v", err)
+	}
+	if mx := pm.Mutexes(); len(mx[0].WaitQueue) != 1 {
+		t.Errorf("wait queue = %+v", mx[0].WaitQueue)
+	}
+}
+
+func TestTerminatingTheOwnerWakesTheNextWaiter(t *testing.T) {
+	pm, _ := newManager(t, 4)
+	create(t, pm, process.CreateOptions{Name: "owner", BurstMs: 5})
+	create(t, pm, process.CreateOptions{Name: "waiter", BurstMs: 5})
+	if _, err := pm.LockMutex("owner", "T1", "m"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pm.LockMutex("waiter", "T1", "m"); err != nil {
+		t.Fatal(err)
+	}
+	pm.Terminate("owner")
+	mx := pm.Mutexes()[0]
+	if !mx.Locked || mx.OwnerProc != "waiter" || len(mx.WaitQueue) != 0 {
+		t.Errorf("mutex after the owner died = %+v", mx)
+	}
+	for _, th := range pm.Threads() {
+		if th.ProcessName == "waiter" && th.State == process.StateBlocked {
+			t.Error("the waiter is still blocked")
+		}
+	}
+}
+
+func TestFinishedProcessesFreeTheirMemory(t *testing.T) {
+	pm, mem := newManager(t, 4)
+	create(t, pm, process.CreateOptions{Name: "p", BurstMs: 3, Size: 8 * config.KB})
+	if _, err := pm.RunSimulation("p", 3, nil); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := pm.Process("p"); p.State != process.StateDone {
+		t.Fatalf("state = %s", p.State)
+	}
+	if _, ok := mem.Process("p"); ok {
+		t.Error("memory still holds the finished process")
+	}
+	if vs := mem.VirtualStatus(); vs.UsedFrames != 0 {
+		t.Errorf("frames still used: %d", vs.UsedFrames)
+	}
+}
+
+func TestSyscallMustComeBeforeTheEndOfTheBurst(t *testing.T) {
+	pm, _ := newManager(t, 4)
+	for _, at := range []int64{5, 9} {
+		_, err := pm.Create(process.CreateOptions{Name: "p", BurstMs: 5,
+			Syscall: process.SyscallSpec{Mode: process.SyscallScheduled, Name: "read_disk", TriggerAtMs: at, DurationMs: 2}})
+		if !errors.Is(err, process.ErrInvalidSyscall) {
+			t.Errorf("syscall at %dms of a 5ms burst = %v", at, err)
+		}
+	}
+	create(t, pm, process.CreateOptions{Name: "ok", BurstMs: 5,
+		Syscall: process.SyscallSpec{Mode: process.SyscallScheduled, Name: "read_disk", TriggerAtMs: 4, DurationMs: 2}})
+}
