@@ -61,18 +61,12 @@ type Node struct {
 
 // FS is a file system mounted on a device.
 type FS struct {
-	dev     device.Device
-	bm      *alloc.Bitmap
-	al      alloc.Allocator
-	root    int64
-	cwd     string
-	cred    Cred
-	onWrite func(block int64, data []byte, blockSize int)
-}
-
-// SetOnWrite sets a callback invoked whenever FS writes to a device block.
-func (f *FS) SetOnWrite(fn func(block int64, data []byte, blockSize int)) {
-	f.onWrite = fn
+	dev  device.Device
+	bm   *alloc.Bitmap
+	al   alloc.Allocator
+	root int64
+	cwd  string
+	cred Cred
 }
 
 // New formats dev with the given allocation strategy and returns the file
@@ -657,9 +651,6 @@ func (f *FS) writeData(ino *alloc.Inode, data []byte, from int64) error {
 		if err := f.dev.Write(blocks[i], payload); err != nil {
 			return err
 		}
-		if f.onWrite != nil {
-			f.onWrite(blocks[i], payload, f.BlockSize())
-		}
 	}
 	return nil
 }
@@ -701,13 +692,7 @@ func (f *FS) writeDir(b int64, entries []entry) error {
 	if err != nil {
 		return err
 	}
-	if err := f.dev.Write(b, data); err != nil {
-		return err
-	}
-	if f.onWrite != nil {
-		f.onWrite(b, data, f.BlockSize())
-	}
-	return nil
+	return f.dev.Write(b, data)
 }
 
 func (f *FS) blocksFor(size int64) int {

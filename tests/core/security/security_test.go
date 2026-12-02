@@ -187,7 +187,7 @@ func TestAntivirusAndIntegrityScan(t *testing.T) {
 		t.Fatalf("Create normal: %v", err)
 	}
 	// Create malware file
-	if err := k.FS.Create("/bad.exe", []byte("dangerous EICAR payload inside")); err != nil {
+	if err := k.FS.Create("/bad.exe", []byte("dropper: "+security.Signatures[0].Pattern)); err != nil {
 		t.Fatalf("Create bad: %v", err)
 	}
 	// Create secret file and encrypt it
@@ -210,7 +210,7 @@ func TestAntivirusAndIntegrityScan(t *testing.T) {
 	}
 
 	// Run scan
-	report, err := k.Security.Scan(k.FS, k.Device, "/")
+	report, err := k.Security.Scan("/")
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}

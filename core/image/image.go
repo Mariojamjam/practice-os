@@ -101,7 +101,7 @@ func Load(r io.Reader) (*kernel.Kernel, error) {
 	var f *fs.FS
 	err = k.Inspect(func() error { // mounting reads the root without simulated I/O
 		var err error
-		f, err = fs.Open(k.Device, img.FS)
+		f, err = fs.Open(k.TrackedDevice(), img.FS)
 		return err
 	})
 	if err != nil {

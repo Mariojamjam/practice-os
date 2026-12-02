@@ -8,6 +8,7 @@ import (
 
 	"github.com/Mariojamjam/practice-os/core/config"
 	"github.com/Mariojamjam/practice-os/core/fs"
+	"github.com/Mariojamjam/practice-os/core/fs/diag"
 	"github.com/Mariojamjam/practice-os/core/memory"
 	"github.com/Mariojamjam/practice-os/core/process"
 	"github.com/Mariojamjam/practice-os/core/security"
@@ -50,7 +51,8 @@ func New(cfg config.Config) (*Kernel, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := fs.New(dev, cfg.FS.Alloc)
+	sec := security.New(cfg.Seed)
+	f, err := fs.New(sec.Track(dev), cfg.FS.Alloc)
 	if err != nil {
 		return nil, err
 	}
@@ -69,10 +71,6 @@ func New(cfg config.Config) (*Kernel, error) {
 		QuantumMs:   cfg.Process.QuantumMs,
 		DefaultSize: int64(cfg.Process.DefaultSize),
 	}, cfg.Seed)
-	sec := security.New(cfg.Seed)
-	if rootData, err := dev.Read(f.Root()); err == nil {
-		sec.RegisterBlock(f.Root(), rootData, f.BlockSize())
-	}
 	k := &Kernel{Config: cfg, Device: dev, Defer: cfg.IO.Defer, Trace: cfg.IO.Trace, Security: sec, Memory: mem, Process: proc}
 	if err := k.Mount(f); err != nil {
 		return nil, err
@@ -81,17 +79,40 @@ func New(cfg config.Config) (*Kernel, error) {
 	return k, nil
 }
 
-// Mount makes f the kernel's file system: its operations run with the
-// security session's credentials, its writes update the integrity record,
-// and the accounts are read from its /etc without simulated I/O.
+// Mount makes f, built on TrackedDevice, the kernel's file system: its
+// operations run with the security session's credentials and the accounts
+// are read from its /etc without simulated I/O.
 func (k *Kernel) Mount(f *fs.FS) error {
-	f.SetOnWrite(k.Security.RegisterBlock)
 	k.FS = f
 	k.Security.Mount(f)
 	if err := k.Inspect(k.Security.Load); err != nil {
 		return fmt.Errorf("reading the account database: %w", err)
 	}
 	return nil
+}
+
+// TrackedDevice returns Device wrapped so that writes through it update the
+// integrity record. File systems are built on it; Device itself is the raw
+// hardware that tampering writes to.
+func (k *Kernel) TrackedDevice() device.Device { return k.Security.Track(k.Device) }
+
+// Compact packs the file system's blocks (see diag.Compact) without
+// laundering tampering: blocks that differed from their official content
+// keep their official hash wherever compaction moves them, so the
+// antivirus still reports them.
+func (k *Kernel) Compact() (diag.CompactResult, error) {
+	var tampered map[int64]string
+	err := k.Inspect(func() error {
+		var err error
+		tampered, err = k.Security.Tampered()
+		return err
+	})
+	if err != nil {
+		return diag.CompactResult{}, err
+	}
+	res, err := diag.Compact(k.FS)
+	k.Security.KeepEvidence(tampered, res.Moves)
+	return res, err
 }
 
 // Flush serves every queued I/O request and reports how.

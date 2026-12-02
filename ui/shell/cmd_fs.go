@@ -172,7 +172,7 @@ var fsCommands = map[string]command{
 			if err := s.k.Security.RequireKernelMode("compact"); err != nil {
 				return nil, err
 			}
-			res, err := diag.Compact(s.k.FS)
+			res, err := s.k.Compact()
 			if err != nil {
 				return nil, err
 			}

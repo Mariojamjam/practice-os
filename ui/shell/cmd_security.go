@@ -207,7 +207,7 @@ var securityCommands = map[string]command{
 			if len(args) == 1 {
 				target = args[0]
 			}
-			report, err := s.k.Security.Scan(s.k.FS, s.k.Device, target)
+			report, err := s.k.Security.Scan(target)
 			if err != nil {
 				return nil, err
 			}
