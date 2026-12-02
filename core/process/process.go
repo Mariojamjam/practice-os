@@ -78,11 +78,14 @@ type PCB struct {
 	Syscall       SyscallSpec        `json:"syscall"`
 	UnblockAtMs   int64              `json:"unblock_at_ms,omitempty"`
 	BlockedReason string             `json:"blocked_reason,omitempty"`
-	ReadyWaitMs   int64              `json:"ready_wait_ms,omitempty"`
-	BlockedMs     int64              `json:"blocked_ms,omitempty"`
-	FinishMs      int64              `json:"finish_ms,omitempty"`
-	PageCursor    int                `json:"page_cursor,omitempty"`
-	Transitions   []string           `json:"transitions,omitempty"`
+	// WaitingMutex is set while every thread of the process waits for a
+	// mutex: the process is BLOCKED until one of them gets it.
+	WaitingMutex string   `json:"waiting_mutex,omitempty"`
+	ReadyWaitMs  int64    `json:"ready_wait_ms,omitempty"`
+	BlockedMs    int64    `json:"blocked_ms,omitempty"`
+	FinishMs     int64    `json:"finish_ms,omitempty"`
+	PageCursor   int      `json:"page_cursor,omitempty"`
+	Transitions  []string `json:"transitions,omitempty"`
 }
 
 // CreateOptions configures a newly created Stage 5 process.

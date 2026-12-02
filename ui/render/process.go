@@ -111,6 +111,10 @@ func mutexResult(b *strings.Builder, r shell.MutexResult) {
 		if r.WokenTID != "" {
 			fmt.Fprintf(b, "        Mutex handed over -> thread %s (PID %d): BLOCKED -> READY (now owns the mutex).\n",
 				r.WokenTID, r.WokenPID)
+			if r.WokenProcReady {
+				fmt.Fprintf(b, "        Process %s (PID %d) has a runnable thread again: BLOCKED -> READY.\n",
+					r.WokenProc, r.WokenPID)
+			}
 		} else {
 			b.WriteString("        Mutex [FREE].\n")
 		}
@@ -124,6 +128,10 @@ func mutexResult(b *strings.Builder, r shell.MutexResult) {
 	} else {
 		fmt.Fprintf(b, "        Mutex [LOCKED by %s]!\n", r.HeldByTID)
 		fmt.Fprintf(b, "        - State change of %s: RUNNING -> BLOCKED (waiting for mutex).\n", r.TID)
+		if r.ProcessBlocked {
+			fmt.Fprintf(b, "        - Every thread of %s (PID %d) is waiting: the process is BLOCKED and leaves the ready queue.\n",
+				r.ProcessName, r.PID)
+		}
 	}
 }
 
@@ -202,6 +210,15 @@ func scheduleResult(b *strings.Builder, r shell.ScheduleResult) {
 		}
 	}
 
+	if len(r.Deadlock) > 0 {
+		b.WriteString("\n[DEADLOCK]: no process can run; each one waits for a mutex that only a blocked thread can release.\n")
+		for _, w := range r.Deadlock {
+			fmt.Fprintf(b, "- PID %d (%s) waits for '%s', held by thread %s of PID %d.\n",
+				w.PID, w.Name, w.Mutex, w.OwnerThread, w.OwnerPID)
+		}
+		b.WriteString("The scheduler stops; these processes have no metrics.\n")
+	}
+
 	b.WriteString("\n=================== FINAL SCHEDULER METRICS ===================\n")
 	b.WriteString("+----------+------------+---------------+-------------------+---------------------+\n")
 	b.WriteString("| Process  | Priority   | Arrival time  | Waiting time (WT) | Turnaround time(TAT)|\n")
@@ -227,7 +244,10 @@ func processListResult(b *strings.Builder, r shell.ProcessListResult) {
 	}
 	for _, p := range r.Processes {
 		extra := ""
-		if p.State == process.StateBlocked {
+		switch {
+		case p.State == process.StateBlocked && p.WaitingMutex != "":
+			extra = fmt.Sprintf(" (%s)", p.BlockedReason)
+		case p.State == process.StateBlocked:
 			extra = fmt.Sprintf(" (until t=%dms: %s)", p.UnblockAtMs, p.BlockedReason)
 		}
 		fmt.Fprintf(b, "- PID %-3d | %-18s | Type: %-8s | Prio: %d | Burst: %dms (left: %dms) | State: %s%s\n",

@@ -61,6 +61,9 @@ func (m *Manager) RunSimulation(procName string, steps int, explicitPages []int)
 	if steps <= 0 {
 		return SimulationResult{}, fmt.Errorf("%w: steps must be > 0", ErrInvalidDuration)
 	}
+	if p.State == StateBlocked && p.WaitingMutex != "" {
+		return SimulationResult{}, fmt.Errorf("%w: process '%s' is BLOCKED: all its threads wait for mutex '%s'", ErrInvalidState, p.Name, p.WaitingMutex)
+	}
 	if p.State == StateBlocked {
 		return SimulationResult{}, fmt.Errorf("%w: process '%s' is BLOCKED until t=%dms", ErrInvalidState, p.Name, p.UnblockAtMs)
 	}
