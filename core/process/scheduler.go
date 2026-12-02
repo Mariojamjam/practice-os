@@ -186,6 +186,7 @@ func (m *Manager) Schedule(alg ScheduleAlgorithm, quantumMs int64) (ScheduleRepo
 		// 1. Process I/O syscall completions at tick t.
 		for _, p := range runnable {
 			if p.State == StateBlocked && p.WaitingMutex == "" && t >= p.UnblockAtMs {
+				p.BlockedMs += p.Syscall.DurationMs
 				p.State = StateReady
 				p.BlockedReason = ""
 				p.Transitions = append(p.Transitions, fmt.Sprintf("%s -> %s (I/O done)", StateBlocked, StateReady))
@@ -264,14 +265,6 @@ func (m *Manager) Schedule(alg ScheduleAlgorithm, quantumMs int64) (ScheduleRepo
 		}
 
 		// 4. Advance 1ms of simulated time.
-		for _, p := range runnable {
-			switch p.State {
-			case StateReady:
-				p.ReadyWaitMs++
-			case StateBlocked:
-				p.BlockedMs++
-			}
-		}
 		t++
 
 		if current == nil {
@@ -378,7 +371,10 @@ func (m *Manager) Schedule(alg ScheduleAlgorithm, quantumMs int64) (ScheduleRepo
 			continue
 		}
 		tat := p.FinishMs - p.ArrivalMs
-		wt := p.ReadyWaitMs
+		// Waiting time is the part of the turnaround spent neither on the
+		// CPU nor blocked on I/O, including time spent ready before this
+		// run (for example while other commands advanced the clock).
+		wt := max(tat-p.BurstMs-p.BlockedMs, 0)
 		metrics = append(metrics, ProcessMetric{
 			PID:          p.PID,
 			Name:         p.Name,

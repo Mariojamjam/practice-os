@@ -81,7 +81,6 @@ type PCB struct {
 	// WaitingMutex is set while every thread of the process waits for a
 	// mutex: the process is BLOCKED until one of them gets it.
 	WaitingMutex string   `json:"waiting_mutex,omitempty"`
-	ReadyWaitMs  int64    `json:"ready_wait_ms,omitempty"`
 	BlockedMs    int64    `json:"blocked_ms,omitempty"`
 	FinishMs     int64    `json:"finish_ms,omitempty"`
 	PageCursor   int      `json:"page_cursor,omitempty"`
@@ -318,6 +317,7 @@ func (m *Manager) Processes() []*PCB {
 func (m *Manager) checkUnblocks() {
 	for _, p := range m.procs {
 		if p.State == StateBlocked && p.UnblockAtMs > 0 && m.clockMs >= p.UnblockAtMs {
+			p.BlockedMs += p.Syscall.DurationMs
 			p.State = StateReady
 			p.BlockedReason = ""
 			p.Transitions = append(p.Transitions, fmt.Sprintf("%s -> %s (I/O done)", StateBlocked, StateReady))
