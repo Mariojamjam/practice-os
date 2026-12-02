@@ -206,6 +206,11 @@ func TestSecurityRoundTrip(t *testing.T) {
 	if err != nil || n.Mode != 0o700 || !n.Encrypted {
 		t.Errorf("Stat = %+v, %v", n, err)
 	}
+	// The account came back from /etc on the saved disk, password included.
+	got.Security.Logout()
+	if _, err := got.Security.Login("alice", "pwd123"); err != nil {
+		t.Errorf("login after load: %v", err)
+	}
 }
 
 func TestMemoryRoundTrip(t *testing.T) {

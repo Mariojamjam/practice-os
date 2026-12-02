@@ -321,3 +321,59 @@ func TestSaltsAreSeeded(t *testing.T) {
 		t.Error("two accounts with one password share a salt or hash")
 	}
 }
+
+func TestAccountsLiveInEtc(t *testing.T) {
+	k := newTestKernel(t)
+	if _, err := k.FS.Stat("/etc"); !errors.Is(err, fs.ErrNotFound) {
+		t.Fatalf("/etc before any account change: %v", err)
+	}
+	u, err := k.Security.AddUser("alice", "devs", "alicePass123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]struct {
+		mode fs.Mode
+		line string
+	}{
+		"/etc/passwd": {0o644, "alice:1000:1000\n"},
+		"/etc/group":  {0o644, "devs:1000\n"},
+		"/etc/shadow": {0o600, "alice:" + u.Salt + ":" + u.Hash + "\n"},
+	} {
+		n, err := k.FS.Stat(path)
+		if err != nil || n.Mode != want.mode || n.UID != fs.RootUID {
+			t.Errorf("%s = %+v, %v", path, n, err)
+		}
+		data, err := k.FS.Read(path)
+		if err != nil || !strings.Contains(string(data), want.line) {
+			t.Errorf("%s = %q, %v; want line %q", path, data, err, want.line)
+		}
+	}
+
+	if _, err := k.Security.Login("alice", "alicePass123"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.FS.Read("/etc/passwd"); err != nil {
+		t.Errorf("passwd is world-readable: %v", err)
+	}
+	if _, err := k.FS.Read("/etc/shadow"); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("shadow read by a user: %v", err)
+	}
+}
+
+// The account database on disk is the source of truth: editing it as root
+// changes who can log in.
+func TestAccountsAreReadFromDisk(t *testing.T) {
+	k := newTestKernel(t)
+	if _, err := k.Security.AddUser("alice", "devs", "alicePass123"); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.FS.Overwrite("/etc/passwd", []byte("root:0:0\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.Security.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Security.Login("alice", "alicePass123"); !errors.Is(err, security.ErrUserNotFound) {
+		t.Errorf("login of a removed account = %v", err)
+	}
+}
