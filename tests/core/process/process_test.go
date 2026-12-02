@@ -260,3 +260,100 @@ func TestSyscallMustComeBeforeTheEndOfTheBurst(t *testing.T) {
 	create(t, pm, process.CreateOptions{Name: "ok", BurstMs: 5,
 		Syscall: process.SyscallSpec{Mode: process.SyscallScheduled, Name: "read_disk", TriggerAtMs: 4, DurationMs: 2}})
 }
+
+func state(t *testing.T, pm *process.Manager, name string) process.ProcessState {
+	t.Helper()
+	p, ok := pm.Process(name)
+	if !ok {
+		t.Fatalf("no process %s", name)
+	}
+	return p.State
+}
+
+func TestProcessBlocksWhenAllThreadsWait(t *testing.T) {
+	pm, _ := newManager(t, 8)
+	create(t, pm, process.CreateOptions{Name: "owner", BurstMs: 4})
+	create(t, pm, process.CreateOptions{Name: "waiter", BurstMs: 4})
+	if _, err := pm.LockMutex("owner", "T1", "m"); err != nil {
+		t.Fatal(err)
+	}
+	ev, err := pm.LockMutex("waiter", "T1", "m")
+	if err != nil || !ev.ProcessBlocked || state(t, pm, "waiter") != process.StateBlocked {
+		t.Fatalf("lock = %+v, %v; waiter %s", ev, err, state(t, pm, "waiter"))
+	}
+	if _, err := pm.RunSimulation("waiter", 1, nil); !errors.Is(err, process.ErrInvalidState) {
+		t.Errorf("running a mutex-blocked process = %v", err)
+	}
+	ev, err = pm.UnlockMutex("owner", "T1", "m")
+	if err != nil || !ev.WokenProcReady || state(t, pm, "waiter") != process.StateReady {
+		t.Fatalf("unlock = %+v, %v; waiter %s", ev, err, state(t, pm, "waiter"))
+	}
+}
+
+func TestSchedulerStopsOnDeadlock(t *testing.T) {
+	pm, _ := newManager(t, 8)
+	for _, n := range []string{"A", "B", "C"} {
+		create(t, pm, process.CreateOptions{Name: n, BurstMs: 3, Priority: 1})
+	}
+	for _, step := range [][3]string{{"A", "T1", "m1"}, {"B", "T1", "m2"}, {"A", "T1", "m2"}, {"B", "T1", "m1"}} {
+		if _, err := pm.LockMutex(step[0], step[1], step[2]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rep, err := pm.Schedule(process.SchedPriorityRR, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Deadlock) != 2 || len(rep.Metrics) != 1 || rep.Metrics[0].Name != "C" {
+		t.Errorf("deadlock = %+v, metrics = %+v", rep.Deadlock, rep.Metrics)
+	}
+	if state(t, pm, "C") != process.StateDone || state(t, pm, "A") != process.StateBlocked {
+		t.Errorf("states: A %s, C %s", state(t, pm, "A"), state(t, pm, "C"))
+	}
+}
+
+// WT + burst + I/O time = TAT, even when the process waited while other
+// commands advanced the clock.
+func TestWaitingTimeAddsUpToTurnaround(t *testing.T) {
+	pm, _ := newManager(t, 8)
+	create(t, pm, process.CreateOptions{Name: "io", BurstMs: 4, Priority: 1,
+		Syscall: process.SyscallSpec{Mode: process.SyscallScheduled, Name: "read_disk", TriggerAtMs: 2, DurationMs: 3}})
+	create(t, pm, process.CreateOptions{Name: "late", BurstMs: 2, Priority: 2})
+	if _, err := pm.LockMutex("io", "T1", "m"); err != nil { // advances the clock
+		t.Fatal(err)
+	}
+	if _, err := pm.UnlockMutex("io", "T1", "m"); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := pm.Schedule(process.SchedPriorityRR, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range rep.Metrics {
+		if m.WaitMs+m.BurstMs+m.BlockedMs != m.TurnaroundMs {
+			t.Errorf("%s: WT %d + burst %d + I/O %d != TAT %d", m.Name, m.WaitMs, m.BurstMs, m.BlockedMs, m.TurnaroundMs)
+		}
+	}
+}
+
+func TestSyscallsReachTheHandler(t *testing.T) {
+	pm, _ := newManager(t, 8)
+	var calls []string
+	pm.SetIOHandler(func(pid int, name string) (string, error) {
+		calls = append(calls, name)
+		return "read of disk block 1", nil
+	})
+	create(t, pm, process.CreateOptions{Name: "p", BurstMs: 4,
+		Syscall: process.SyscallSpec{Mode: process.SyscallScheduled, Name: "read_disk", TriggerAtMs: 2, DurationMs: 1}})
+	rep, err := pm.Schedule(process.SchedPriorityRR, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, ev := range rep.Timeline {
+		found = found || (ev.Reason == process.SliceSyscall && ev.IODetail == "read of disk block 1")
+	}
+	if len(calls) != 1 || !found {
+		t.Errorf("calls = %v, syscall event found = %v", calls, found)
+	}
+}

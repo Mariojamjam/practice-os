@@ -5,6 +5,7 @@ import (
 
 	"github.com/Mariojamjam/practice-os/core/config"
 	"github.com/Mariojamjam/practice-os/core/kernel"
+	"github.com/Mariojamjam/practice-os/core/process"
 	"github.com/Mariojamjam/practice-os/core/storage/blockio"
 	"github.com/Mariojamjam/practice-os/core/storage/hdd"
 	"github.com/Mariojamjam/practice-os/core/storage/ssd"
@@ -150,4 +151,29 @@ func count(flushes []blockio.Flush) int {
 		n += len(f.Requests) + len(f.Events)
 	}
 	return n
+}
+
+// A process's read_disk syscall becomes a read request on the device.
+func TestDiskSyscallsQueueDeviceRequests(t *testing.T) {
+	k := newKernel(t, func(*config.Config) {})
+	if _, err := k.Process.Create(process.CreateOptions{Name: "p", BurstMs: 3,
+		Syscall: process.SyscallSpec{Mode: process.SyscallScheduled, Name: "read_disk", TriggerAtMs: 1, DurationMs: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Process.Schedule(process.SchedPriorityRR, 2); err != nil {
+		t.Fatal(err)
+	}
+	pid := k.Process.Processes()[0].PID
+	want := int64(pid) % k.Device.BlockCount()
+	var reads []int64
+	for _, f := range k.Pending() {
+		for _, r := range f.Requests {
+			if r.Op == blockio.Read {
+				reads = append(reads, r.Block)
+			}
+		}
+	}
+	if len(reads) != 1 || reads[0] != want {
+		t.Errorf("reads queued = %v, want [%d]", reads, want)
+	}
 }
