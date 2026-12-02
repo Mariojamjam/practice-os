@@ -43,8 +43,6 @@ func HashData(data []byte) string {
 
 // RegisterBlock records the official authorized cryptographic hash of a physical block.
 func (m *Manager) RegisterBlock(block int64, data []byte, blockSize int) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	if blockSize <= 0 || len(data) >= blockSize {
 		m.blockHashes[block] = HashData(data)
 		return
@@ -56,16 +54,12 @@ func (m *Manager) RegisterBlock(block int64, data []byte, blockSize int) {
 
 // GetBlockHash returns the registered hash for a block.
 func (m *Manager) GetBlockHash(block int64) (string, bool) {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
 	h, ok := m.blockHashes[block]
 	return h, ok
 }
 
 // BlockHashesCount returns the number of tracked blocks.
 func (m *Manager) BlockHashesCount() int {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
 	return len(m.blockHashes)
 }
 
@@ -146,7 +140,7 @@ func (m *Manager) Scan(f *fs.FS, dev device.Device, rootPath string) (ScanReport
 		}
 
 		// Check encryption status
-		if m.IsFileEncrypted(file.Path) || IsEncrypted(content) {
+		if file.Encrypted {
 			report.Entries = append(report.Entries, ScanFileEntry{
 				Path:   file.Path,
 				Status: "[OK - encrypted and intact]",
@@ -207,6 +201,6 @@ func (m *Manager) CorruptFile(f *fs.FS, dev device.Device, filePath string) (int
 		return -1, err
 	}
 
-	m.LogAudit(fmt.Sprintf("ALERT: unauthorized direct modification of block %d of '%s'", targetBlock, filePath))
+	m.Log(fmt.Sprintf("ALERT: unauthorized direct modification of block %d of '%s'", targetBlock, filePath))
 	return targetBlock, nil
 }

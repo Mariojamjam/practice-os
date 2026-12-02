@@ -17,21 +17,27 @@ import (
 //
 // Entry layout:
 //
-//	[0:44)  name, UTF-8, NUL-padded
+//	[0:40)  name, UTF-8, NUL-padded
+//	[40:42) owner user ID
+//	[42:44) owner group ID
 //	[44]    kind (1 = file, 2 = directory)
-//	[45:48) reserved
+//	[45]    flags (bit 0: content encrypted at rest)
+//	[46:48) permission bits (rwx for owner, group and others)
 //	[48:56) size in bytes
 //	[56:60) Ref.A
 //	[60:64) Ref.B
 //
-// For a directory entry, Ref.A is the directory's block.
+// For a directory entry, Ref.A is the directory's block. The root
+// directory has no entry: it belongs to the superuser, with mode 0755.
 const (
 	dirMagic      = "PDIR"
 	dirHeaderSize = 8
 	entrySize     = 64
 	// MaxNameLen is the longest file or directory name, in bytes.
-	MaxNameLen = 44
+	MaxNameLen = 40
 )
+
+const flagEncrypted = 1
 
 // Kind tells files and directories apart.
 type Kind uint8
@@ -50,17 +56,26 @@ func (k Kind) String() string {
 }
 
 type entry struct {
-	name string
-	kind Kind
-	size int64
-	ref  alloc.Ref
+	name      string
+	kind      Kind
+	size      int64
+	ref       alloc.Ref
+	uid, gid  uint16
+	mode      Mode
+	encrypted bool
 }
 
 func (e entry) block() int64 { return int64(e.ref.A) }
 
 func encodeEntry(e entry, b []byte) {
 	copy(b[0:MaxNameLen], e.name)
+	binary.LittleEndian.PutUint16(b[40:42], e.uid)
+	binary.LittleEndian.PutUint16(b[42:44], e.gid)
 	b[44] = byte(e.kind)
+	if e.encrypted {
+		b[45] = flagEncrypted
+	}
+	binary.LittleEndian.PutUint16(b[46:48], uint16(e.mode&ModeMask))
 	binary.LittleEndian.PutUint64(b[48:56], uint64(e.size))
 	binary.LittleEndian.PutUint32(b[56:60], e.ref.A)
 	binary.LittleEndian.PutUint32(b[60:64], e.ref.B)
@@ -68,9 +83,13 @@ func encodeEntry(e entry, b []byte) {
 
 func decodeEntry(b []byte) entry {
 	return entry{
-		name: string(bytes.TrimRight(b[0:MaxNameLen], "\x00")),
-		kind: Kind(b[44]),
-		size: int64(binary.LittleEndian.Uint64(b[48:56])),
+		name:      string(bytes.TrimRight(b[0:MaxNameLen], "\x00")),
+		uid:       binary.LittleEndian.Uint16(b[40:42]),
+		gid:       binary.LittleEndian.Uint16(b[42:44]),
+		kind:      Kind(b[44]),
+		encrypted: b[45]&flagEncrypted != 0,
+		mode:      Mode(binary.LittleEndian.Uint16(b[46:48])) & ModeMask,
+		size:      int64(binary.LittleEndian.Uint64(b[48:56])),
 		ref: alloc.Ref{
 			A: binary.LittleEndian.Uint32(b[56:60]),
 			B: binary.LittleEndian.Uint32(b[60:64]),

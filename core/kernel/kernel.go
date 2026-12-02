@@ -70,15 +70,22 @@ func New(cfg config.Config) (*Kernel, error) {
 		DefaultSize: int64(cfg.Process.DefaultSize),
 	}, cfg.Seed)
 	sec := security.New()
-	f.SetOnWrite(func(block int64, data []byte, blockSize int) {
-		sec.RegisterBlock(block, data, blockSize)
-	})
 	if rootData, err := dev.Read(f.Root()); err == nil {
 		sec.RegisterBlock(f.Root(), rootData, f.BlockSize())
 	}
-	k := &Kernel{Config: cfg, FS: f, Device: dev, Defer: cfg.IO.Defer, Trace: cfg.IO.Trace, Security: sec, Memory: mem, Process: proc}
+	k := &Kernel{Config: cfg, Device: dev, Defer: cfg.IO.Defer, Trace: cfg.IO.Trace, Security: sec, Memory: mem, Process: proc}
+	k.Mount(f)
 	k.Discard()
 	return k, nil
+}
+
+// Mount makes f the kernel's file system: its operations run with the
+// security session's credentials and its writes update the integrity
+// record.
+func (k *Kernel) Mount(f *fs.FS) {
+	f.SetOnWrite(k.Security.RegisterBlock)
+	k.FS = f
+	k.Security.Mount(f)
 }
 
 // Flush serves every queued I/O request and reports how.
@@ -104,16 +111,20 @@ func (k *Kernel) Discard() {
 	}
 }
 
-// Inspect runs fn with I/O recording muted, so interfaces can read the
-// file system (to draw a tree or a block map) without queueing simulated
-// requests, moving heads or raising RAID events. Data reads still work,
-// including reconstruction from a failed RAID disk.
+// Inspect runs fn with I/O recording muted and superuser credentials, so
+// interfaces can read the whole file system (to draw a tree or a block
+// map) without queueing simulated requests, moving heads or raising RAID
+// events. Data reads still work, including reconstruction from a failed
+// RAID disk.
 func (k *Kernel) Inspect(fn func() error) error {
 	if m, ok := k.Device.(blockio.Muter); ok {
 		m.SetMuted(true)
 		defer m.SetMuted(false)
 	}
-	return fn()
+	if k.FS == nil {
+		return fn()
+	}
+	return k.FS.AsRoot(fn)
 }
 
 // RAID returns the disk array, if the device is one.

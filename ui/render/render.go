@@ -115,7 +115,7 @@ func Result(r shell.Result, o Options) string {
 func Error(err error) string {
 	var aclErr *security.ACLError
 	if errors.As(err, &aclErr) {
-		return renderACLCheck(aclErr.Check)
+		return aclCheck(aclErr)
 	}
 	var privErr *security.PrivilegeError
 	if errors.As(err, &privErr) {
@@ -124,20 +124,19 @@ func Error(err error) string {
 	return "error: " + err.Error() + "\n"
 }
 
-func renderACLCheck(c security.ACLCheckResult) string {
+func aclCheck(e *security.ACLError) string {
 	var b strings.Builder
 	b.WriteString("[SECURITY - ACL CHECK]\n")
-	fmt.Fprintf(&b, "Object      : %s\n", c.Object)
-	fmt.Fprintf(&b, "Owner       : %s (group: %s)\n", c.Owner, c.Group)
-	fmt.Fprintf(&b, "Permissions : %s\n", c.PermStr)
-	fmt.Fprintf(&b, "Requested   : %s\n\n", c.Action)
-	if !c.Granted {
-		fmt.Fprintf(&b, "[DENIED]: user '%s' has no %s permission on '%s'.\n",
-			c.User, strings.ToLower(string(c.ActionType)), c.Object)
-		b.WriteString("Unauthorized attempt recorded in the system log.\n")
+	fmt.Fprintf(&b, "Object      : %s\n", e.Path)
+	fmt.Fprintf(&b, "Owner       : %s (group: %s)\n", e.Owner, e.Group)
+	fmt.Fprintf(&b, "Permissions : %s (%s)\n", e.Mode, e.Mode.Octal())
+	fmt.Fprintf(&b, "Requested   : %s by '%s' (group: %s)\n\n", strings.ToUpper(e.Need.String()), e.User, e.UserGroup)
+	if e.Need == fs.AccessOwner {
+		fmt.Fprintf(&b, "[DENIED]: only the owner of '%s' or root may do that; '%s' is not.\n", e.Path, e.User)
 	} else {
-		b.WriteString("[ALLOWED]: access granted.\n")
+		fmt.Fprintf(&b, "[DENIED]: user '%s' has no %s permission on '%s'.\n", e.User, e.Need, e.Path)
 	}
+	b.WriteString("Unauthorized attempt recorded in the system log.\n")
 	return b.String()
 }
 
@@ -155,26 +154,20 @@ func scanResult(b *strings.Builder, r shell.ScanResult) {
 func securityStatus(b *strings.Builder, r shell.SecurityStatusResult) {
 	b.WriteString("[SECURITY STATUS]\n")
 	fmt.Fprintf(b, "Active user: '%s' | Group: '%s' | Mode: %s\n", r.CurrentUser, r.CurrentGroup, r.Mode)
-	fmt.Fprintf(b, "Users (%d): ", len(r.Users))
-	var uNames []string
+	var users []string
 	for _, u := range r.Users {
-		uNames = append(uNames, fmt.Sprintf("%s (UID %d, %s)", u.Username, u.UID, u.Group))
+		users = append(users, fmt.Sprintf("%s (UID %d, %s)", u.Name, u.UID, u.Group))
 	}
-	b.WriteString(strings.Join(uNames, ", ") + "\n")
-	fmt.Fprintf(b, "Groups (%d): ", len(r.Groups))
-	var gNames []string
+	fmt.Fprintf(b, "Users (%d): %s\n", len(r.Users), strings.Join(users, ", "))
+	var groups []string
 	for _, g := range r.Groups {
-		gNames = append(gNames, fmt.Sprintf("%s (GID %d)", g.Name, g.GID))
+		groups = append(groups, fmt.Sprintf("%s (GID %d)", g.Name, g.GID))
 	}
-	b.WriteString(strings.Join(gNames, ", ") + "\n")
-	fmt.Fprintf(b, "Encrypted files: %d | Blocks with a tracked hash: %d\n", r.EncryptedCount, r.TrackedBlocks)
-	if len(r.AuditLogs) > 0 {
+	fmt.Fprintf(b, "Groups (%d): %s\n", len(r.Groups), strings.Join(groups, ", "))
+	fmt.Fprintf(b, "Blocks with a tracked hash: %d\n", r.TrackedBlocks)
+	if len(r.AuditLog) > 0 {
 		b.WriteString("\nRecent audit log:\n")
-		start := 0
-		if len(r.AuditLogs) > 5 {
-			start = len(r.AuditLogs) - 5
-		}
-		for _, l := range r.AuditLogs[start:] {
+		for _, l := range r.AuditLog[max(0, len(r.AuditLog)-5):] {
 			fmt.Fprintf(b, "  * %s\n", l)
 		}
 	}
@@ -209,7 +202,11 @@ func tree(b *strings.Builder, root shell.TreeNode, o Options) {
 			if i == len(children)-1 {
 				connector, next = last, "    "
 			}
-			b.WriteString(prefix + connector + nodeLabel(c.Name, c.Kind, c.Size) + "\n")
+			label := nodeLabel(c.Name, c.Kind, c.Size)
+			if c.Denied {
+				label += " (permission denied)"
+			}
+			b.WriteString(prefix + connector + label + "\n")
 			walk(c.Children, prefix+next)
 		}
 	}

@@ -35,6 +35,8 @@ type TreeNode struct {
 	Kind     fs.Kind
 	Size     int64
 	Children []TreeNode
+	// Denied is true for a directory the session may not list.
+	Denied bool
 }
 
 // TreeResult is a directory tree from tree.
@@ -155,16 +157,16 @@ type ScanResult struct {
 	Entries       []security.ScanFileEntry
 }
 
-// SecurityStatusResult reports users, groups, mode, and audit statistics.
+// SecurityStatusResult reports the session, the accounts and the integrity
+// record. The audit log is shown in kernel mode only.
 type SecurityStatusResult struct {
-	CurrentUser    string
-	CurrentGroup   string
-	Mode           security.Mode
-	Users          []security.User
-	Groups         []security.Group
-	EncryptedCount int
-	TrackedBlocks  int
-	AuditLogs      []string
+	CurrentUser   string
+	CurrentGroup  string
+	Mode          security.Mode
+	Users         []security.User
+	Groups        []security.Group
+	TrackedBlocks int
+	AuditLog      []string
 }
 
 // CreateProcessResult reports creation of a reserved or virtual-memory process.

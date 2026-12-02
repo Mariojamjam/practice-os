@@ -1,10 +1,12 @@
 package security_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/Mariojamjam/practice-os/core/config"
+	"github.com/Mariojamjam/practice-os/core/fs"
 	"github.com/Mariojamjam/practice-os/core/kernel"
 	"github.com/Mariojamjam/practice-os/core/security"
 )
@@ -24,8 +26,8 @@ func TestPasswordHashingAndAuth(t *testing.T) {
 	sec := security.New()
 
 	// Initial default state
-	if sec.CurrentUser().Username != "root" {
-		t.Errorf("expected root user initially, got %s", sec.CurrentUser().Username)
+	if sec.CurrentUser().Name != "root" {
+		t.Errorf("expected root user initially, got %s", sec.CurrentUser().Name)
 	}
 	if sec.CurrentMode() != security.ModeKernel {
 		t.Errorf("expected ModeKernel initially, got %s", sec.CurrentMode())
@@ -47,7 +49,7 @@ func TestPasswordHashingAndAuth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddUser: %v", err)
 	}
-	if u.Username != "alice" || u.Group != "devs" {
+	if u.Name != "alice" || u.Group != "devs" {
 		t.Errorf("unexpected user: %+v", u)
 	}
 
@@ -61,8 +63,8 @@ func TestPasswordHashingAndAuth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Login: %v", err)
 	}
-	if logged.Username != "alice" {
-		t.Errorf("expected alice, got %s", logged.Username)
+	if logged.Name != "alice" {
+		t.Errorf("expected alice, got %s", logged.Name)
 	}
 	if sec.CurrentMode() != security.ModeUser {
 		t.Errorf("expected ModeUser for alice, got %s", sec.CurrentMode())
@@ -70,8 +72,8 @@ func TestPasswordHashingAndAuth(t *testing.T) {
 
 	// Logout returns to root in ModeKernel
 	root := sec.Logout()
-	if root.Username != "root" || sec.CurrentMode() != security.ModeKernel {
-		t.Errorf("expected return to root in ModeKernel, got %s (%s)", root.Username, sec.CurrentMode())
+	if root.Name != "root" || sec.CurrentMode() != security.ModeKernel {
+		t.Errorf("expected return to root in ModeKernel, got %s (%s)", root.Name, sec.CurrentMode())
 	}
 }
 
@@ -102,57 +104,43 @@ func TestPrivilegeModes(t *testing.T) {
 }
 
 func TestACLPermissions(t *testing.T) {
-	sec := security.New()
-
-	// Parse permissions
-	p750, err := security.ParsePerm("750")
-	if err != nil || p750.String() != "rwxr-x---" || p750.Octal() != "750" {
-		t.Fatalf("ParsePerm(750) = %v, %v, %v", p750.String(), p750.Octal(), err)
+	k := newTestKernel(t)
+	if err := k.FS.Mkdir("/system"); err != nil {
+		t.Fatal(err)
 	}
-	pSymbolic, err := security.ParsePerm("rwxr-x---")
-	if err != nil || pSymbolic != p750 {
-		t.Fatalf("ParsePerm symbolic = %v, %v", pSymbolic, err)
+	if err := k.FS.Create("/system/config.sys", []byte("secret")); err != nil {
+		t.Fatal(err)
 	}
-
-	// Set file permissions
-	filePath := "/sistema/config.sys"
-	sec.InitNodeAccess(filePath, false)
-	if err := sec.SetPermissions(filePath, p750); err != nil {
-		t.Fatalf("SetPermissions: %v", err)
+	if err := k.FS.Chmod("/system/config.sys", 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Security.Login("carlos", "123456"); err != nil {
+		t.Fatal(err)
 	}
 
-	// In kernel mode, root has full access
-	if _, err := sec.CheckAccess(filePath, security.ActionRead); err != nil {
-		t.Errorf("root should have read access: %v", err)
+	// carlos is neither the owner nor in group admin: "others" have no read.
+	_, err := k.FS.Read("/system/config.sys")
+	var ae *security.ACLError
+	if !errors.As(k.Security.Explain(err), &ae) || ae.Owner != "root" || ae.Group != "admin" || ae.User != "carlos" || ae.Need != fs.AccessRead {
+		t.Fatalf("Read as carlos: %v (%+v)", err, ae)
+	}
+	if log := k.Security.AuditLog(); !strings.Contains(log[len(log)-1], "Access denied: read on '/system/config.sys'") {
+		t.Errorf("denial not audited: %v", log)
 	}
 
-	// Switch to carlos (group devs)
-	if _, err := sec.Login("carlos", "123456"); err != nil {
-		t.Fatalf("login carlos: %v", err)
+	// A member of admin gets the group bits (r-x): read yes, write no.
+	k.Security.Logout()
+	if _, err := k.Security.AddUser("bob", "admin", "bobPass"); err != nil {
+		t.Fatal(err)
 	}
-
-	// Carlos is not root, not owner, not in admin group -> read denied!
-	res, err := sec.CheckAccess(filePath, security.ActionRead)
-	if err == nil {
-		t.Fatal("expected access denied for carlos on /sistema/config.sys")
+	if _, err := k.Security.Login("bob", "bobPass"); err != nil {
+		t.Fatal(err)
 	}
-	if res.Granted {
-		t.Error("res.Granted must be false")
+	if _, err := k.FS.Read("/system/config.sys"); err != nil {
+		t.Errorf("bob reads: %v", err)
 	}
-	if !strings.Contains(res.DenialNote, "[DENIED]") {
-		t.Errorf("expected denial note to contain [DENIED], got: %s", res.DenialNote)
-	}
-
-	// Switch to a member of admin group
-	sec.Logout()
-	_, _ = sec.AddUser("bob", "admin", "bobPass")
-	_, _ = sec.Login("bob", "bobPass")
-	// Bob is in group admin -> group permissions for 750 have read and execute!
-	if _, err := sec.CheckAccess(filePath, security.ActionRead); err != nil {
-		t.Errorf("bob in admin group should have read access on 750: %v", err)
-	}
-	if _, err := sec.CheckAccess(filePath, security.ActionWrite); err == nil {
-		t.Error("bob in admin group should NOT have write access on 750")
+	if err := k.FS.Append("/system/config.sys", []byte("x")); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("bob writes: %v, want permission denied", err)
 	}
 }
 
@@ -206,8 +194,9 @@ func TestAntivirusAndIntegrityScan(t *testing.T) {
 	}
 	data, _ := k.FS.Read(secretPath)
 	cipher, _ := security.EncryptData(data, "Key123")
-	_ = k.FS.Overwrite(secretPath, cipher)
-	k.Security.SetFileEncrypted(secretPath, true)
+	if err := k.FS.ReplaceContent(secretPath, cipher, true); err != nil {
+		t.Fatal(err)
+	}
 
 	// Create file to be corrupted
 	tamperedPath := "/system.log"

@@ -93,22 +93,3 @@ func FormatCipherPreview(data []byte) string {
 	}
 	return "0x" + hexStr
 }
-
-// IsFileEncrypted checks if path p is marked as encrypted in the security manager.
-func (m *Manager) IsFileEncrypted(p string) bool {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return m.encryptedFiles[CleanPath(p)]
-}
-
-// SetFileEncrypted updates the encryption status for path p.
-func (m *Manager) SetFileEncrypted(p string, encrypted bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	p = CleanPath(p)
-	if encrypted {
-		m.encryptedFiles[p] = true
-	} else {
-		delete(m.encryptedFiles, p)
-	}
-}
