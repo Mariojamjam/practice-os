@@ -1,0 +1,8 @@
+# Stage 3 — Security (scenarios auth-and-acl and encryption-and-antivirus):
+# user and kernel modes, authentication and identity, access control (ACL),
+# encryption at rest, and integrity auditing with simulated antivirus.
+disk:
+  block_size: 4KB
+  blocks: 64
+fs:
+  alloc: indexed

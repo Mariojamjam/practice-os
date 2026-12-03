@@ -1,0 +1,20 @@
+> mkdir /home
+> mkdir /home/carlos
+> create /home/carlos/secret.txt "my confidential secret at rest"
+> mkdir /system
+> mkdir /system/logs
+> create /system/logs/app.log "2026-11-15 kernel boot ok"
+> encrypt_file /home/carlos/secret.txt --key "MyKey123"
+File '/home/carlos/secret.txt' encrypted.
+Written to the physical blocks: "0xB61A0FA6... (encrypted ciphertext)"
+
+> corrupt_file /system/logs/app.log
+Physical block 8 of '/system/logs/app.log' modified directly (official hash not updated).
+
+> antivirus_scan /
+[SECURITY - INTEGRITY SCAN]
+Scanning 2 files for malicious signatures and corrupted hashes...
+- /home/carlos/secret.txt   : [OK - encrypted and intact]
+- /system/logs/app.log      : [ALERT] Block hash differs from the official record!
+  Result: Possible unauthorized direct modification of the disk block.
+

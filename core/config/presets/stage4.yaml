@@ -1,0 +1,14 @@
+# Stage 4 — Memory Management (scenarios reserved-compaction and virtual-memory-lru):
+# 4 MB reserved area (1 MB kernel base + 3 MB contiguous allocation) and
+# 16 KB dynamic virtual memory (4 frames of 4 KB pages) with LRU replacement.
+disk:
+  block_size: 4KB
+  blocks: 64
+fs:
+  alloc: indexed
+memory:
+  reserved_size: 4MB
+  kernel_size: 1MB
+  dynamic_size: 16KB
+  page_size: 4KB
+  algorithm: lru

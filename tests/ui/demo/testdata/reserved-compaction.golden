@@ -1,0 +1,39 @@
+> create_process --name "Kernel_DiskDriver" --size 512KB --type critical
+- Allocated contiguously in the reserved area: [1.0 MB to 1.5 MB] (512 KB)
+
+> create_process --name "Kernel_NetDriver" --size 1024KB --type critical
+- Allocated contiguously in the reserved area: [1.5 MB to 2.5 MB] (1024 KB)
+
+> create_process --name "Kernel_CryptoEngine" --size 512KB --type critical
+- Allocated contiguously in the reserved area: [2.5 MB to 3.0 MB] (512 KB)
+
+> terminate_process --name "Kernel_NetDriver"
+[CRITICAL PROCESS TERMINATED] Process 'Kernel_NetDriver' ended.
+1024 KB freed in the reserved area at [1.5 MB to 2.5 MB].
+
+> memory_status --reserved
+--- RESERVED RAM AREA MAP (Total: 4 MB - contiguous allocation) ---
+[0.0 MB - 1.0 MB] : OS kernel base        (1024 KB) [USED]
+[1.0 MB - 1.5 MB] : Kernel_DiskDriver     (512 KB) [USED]
+[1.5 MB - 2.5 MB] : FREE HOLE 1           (1024 KB) [FREE - HOLE]
+[2.5 MB - 3.0 MB] : Kernel_CryptoEngine   (512 KB) [USED]
+[3.0 MB - 4.0 MB] : FREE HOLE 2           (1024 KB) [FREE - HOLE]
+
+--- EXTERNAL FRAGMENTATION ---
+Free memory in the reserved area : 2048 KB (2.0 MB)
+Largest contiguous free block    : 1024 KB (1.0 MB)
+External fragmentation           : YES (2 non-contiguous holes)
+Status: a contiguous request larger than 1024 KB will fail: no single hole fits it.
+
+> memory_compact --reserved
+[COMPACTING THE RESERVED RAM AREA]
+Relocating segments to remove external fragmentation...
+- 'Kernel_CryptoEngine': [2.5 MB to 3.0 MB] -> moved to [1.5 MB to 2.0 MB]
+
+--- MAP AFTER COMPACTION ---
+[0.0 MB - 1.0 MB] : OS kernel base        (1024 KB) [USED]
+[1.0 MB - 1.5 MB] : Kernel_DiskDriver     (512 KB) [USED]
+[1.5 MB - 2.0 MB] : Kernel_CryptoEngine   (512 KB) [USED]
+[2.0 MB - 4.0 MB] : Contiguous free block (2048 KB) [FREE]
+Result: external fragmentation removed. Largest contiguous block: 2048 KB.
+

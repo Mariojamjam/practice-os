@@ -210,6 +210,10 @@ func raidStatus(b *strings.Builder, r shell.RAIDStatusResult) {
 		title = fmt.Sprintf("[I/O - DISK DISTRIBUTION OF '%s']", r.Path)
 	}
 	b.WriteString("\n" + title + "\n")
+	if r.Unreadable != "" {
+		fmt.Fprintf(b, "The file system on the array cannot be read: %s\n", r.Unreadable)
+		return
+	}
 	if len(r.Stripes) == 0 {
 		b.WriteString("No blocks in use.\n")
 	}
@@ -256,10 +260,14 @@ func slotOwner(block int64, report diag.Report) string {
 
 func failResult(b *strings.Builder, r shell.FailResult) {
 	fmt.Fprintf(b, "[SIMULATED FAILURE] Disk %d failed and its contents were wiped.\n", r.Disk)
-	switch r.Level {
-	case 0:
+	switch {
+	case r.Level == 0:
 		fmt.Fprintf(b, "%s has no redundancy: data stored on Disk %d is lost.\n", r.Array, r.Disk)
-	case 1:
+	case r.Level == 1 && r.TotalDisks > 0 && r.FailedDisks == r.TotalDisks:
+		fmt.Fprintf(b, "%s has failed: every mirror is lost.\n", r.Array)
+	case r.Level != 1 && r.FailedDisks > 1:
+		fmt.Fprintf(b, "%s has failed: %d disks are down and parity covers only one; their data is lost.\n", r.Array, r.FailedDisks)
+	case r.Level == 1:
 		fmt.Fprintf(b, "%s is degraded: reads use the surviving mirrors.\n", r.Array)
 	default:
 		fmt.Fprintf(b, "%s is degraded: blocks on Disk %d are rebuilt by XOR of the other disks when read.\n", r.Array, r.Disk)

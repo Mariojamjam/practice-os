@@ -1,0 +1,13 @@
+# preset: stage3
+# Authentication and Access Control List (ACL) verification.
+#
+# Creates the system configuration file with root-only permissions (750),
+# then creates user 'carlos' (group 'devs') and logs in as him in user mode.
+# An unauthorized read attempt is intercepted by the ACL and logged.
+mkdir /system
+create /system/config.sys "PORT=8080\nDEBUG=false\nSECRET=sys_kernel_key"
+chmod 750 /system/config.sys
+groupadd devs
+useradd carlos --group devs --password carlos123
+login --user carlos --password carlos123
+read_file /system/config.sys

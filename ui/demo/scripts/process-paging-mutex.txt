@@ -1,0 +1,15 @@
+# preset: stage5
+# Process creation with I/O syscalls, dynamic page references (LRU) and mutex contention.
+#
+# Creates App_Web (scheduled disk syscall) and App_Render (random syscall),
+# runs CPU steps showing dynamic page HITs, LRU page replacement to swap,
+# the RAM summary table, automatic syscall blocking, and thread mutex contention.
+create_process --name "App_Web" --burst 8ms --priority 1 --syscall "read_disk at 5ms (duration: 4ms)"
+create_process --name "App_Render" --burst 5ms --priority 2 --syscall "random"
+run_simulation --process App_Render --steps 2 --pages 1,0
+run_simulation --process App_Web --steps 5 --pages 2,7,2,4,5
+mutex_lock --process App_Render --thread T1 --mutex Buffer_Video
+mutex_lock --process App_Render --thread T2 --mutex Buffer_Video
+mutex_status
+mutex_unlock --process App_Render --thread T1 --mutex Buffer_Video
+ps

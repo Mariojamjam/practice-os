@@ -36,6 +36,12 @@ func (a *App) View() tea.View {
 		body = a.ioView(w, h)
 	case TabRAID:
 		body = a.raidView(w, h)
+	case TabSecurity:
+		body = a.securityView(w)
+	case TabMemory:
+		body = a.memoryView(w)
+	case TabProcesses:
+		body = a.processView(w)
 	}
 	body = lipgloss.NewStyle().Width(w).Height(h).MaxWidth(w).MaxHeight(h).Render(body)
 	sep := styleMuted.Render(strings.Repeat(a.glyphs().axis, w))

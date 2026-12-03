@@ -48,7 +48,7 @@ type command struct {
 }
 
 // commands holds every shell command, by name.
-var commands = merge(fsCommands, ioCommands)
+var commands = merge(fsCommands, ioCommands, securityCommands, memoryCommands, processCommands)
 
 func merge(sets ...map[string]command) map[string]command {
 	out := map[string]command{}
@@ -62,7 +62,8 @@ func merge(sets ...map[string]command) map[string]command {
 
 // aliases maps alternative names to command names.
 var aliases = map[string]string{
-	"cat": "read_file",
+	"cat":            "read_file",
+	"process_status": "ps",
 }
 
 // Commands returns the names of all commands, sorted.
@@ -142,7 +143,8 @@ func (s *Shell) exec(line string) (Result, error) {
 	if len(args) < cmd.args[0] || len(args) > cmd.args[1] {
 		return nil, usageError(cmd, nil)
 	}
-	return cmd.run(s, fl, args)
+	res, err := cmd.run(s, fl, args)
+	return res, s.k.Security.Explain(err)
 }
 
 func usageError(cmd command, cause error) error {

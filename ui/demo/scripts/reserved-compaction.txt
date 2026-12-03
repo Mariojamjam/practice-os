@@ -1,0 +1,12 @@
+# preset: stage4
+# Reserved contiguous area: external fragmentation and memory compaction.
+#
+# Allocates critical kernel drivers contiguously after the 1 MB base kernel,
+# terminates one in the middle to produce external fragmentation, inspects
+# the reserved map, and compacts the occupied blocks.
+create_process --name "Kernel_DiskDriver" --size 512KB --type critical
+create_process --name "Kernel_NetDriver" --size 1024KB --type critical
+create_process --name "Kernel_CryptoEngine" --size 512KB --type critical
+terminate_process --name "Kernel_NetDriver"
+memory_status --reserved
+memory_compact --reserved

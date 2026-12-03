@@ -154,7 +154,12 @@ var fsCommands = map[string]command{
 		flags: func(fl *pflag.FlagSet) { fl.Bool("details", false, "show the block map and per-file report") },
 		run: func(s *Shell, fl *pflag.FlagSet, _ []string) (Result, error) {
 			details, _ := fl.GetBool("details")
-			r, err := diag.Analyze(s.k.FS)
+			var r diag.Report
+			err := s.k.Inspect(func() error {
+				var err error
+				r, err = diag.Analyze(s.k.FS)
+				return err
+			})
 			if err != nil {
 				return nil, err
 			}
@@ -164,7 +169,10 @@ var fsCommands = map[string]command{
 	"compact": {
 		usage: "compact",
 		run: func(s *Shell, _ *pflag.FlagSet, _ []string) (Result, error) {
-			res, err := diag.Compact(s.k.FS)
+			if err := s.k.Security.RequireKernelMode("compact"); err != nil {
+				return nil, err
+			}
+			res, err := s.k.Compact()
 			if err != nil {
 				return nil, err
 			}
@@ -175,6 +183,9 @@ var fsCommands = map[string]command{
 		usage: "set_alloc contiguous|linked|indexed",
 		args:  [2]int{1, 1},
 		run: func(s *Shell, _ *pflag.FlagSet, args []string) (Result, error) {
+			if err := s.k.Security.RequireKernelMode("set_alloc"); err != nil {
+				return nil, err
+			}
 			if err := s.k.FS.SetStrategy(args[0]); err != nil {
 				return nil, err
 			}
@@ -221,6 +232,10 @@ func buildTree(f *fs.FS, n fs.Node) (TreeNode, error) {
 		return t, nil
 	}
 	children, err := f.List(n.Path)
+	if errors.Is(err, fs.ErrPermission) {
+		t.Denied = true
+		return t, nil
+	}
 	if err != nil {
 		return t, err
 	}

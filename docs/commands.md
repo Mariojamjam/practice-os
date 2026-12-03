@@ -34,6 +34,24 @@ With the Stage 2 setup (RAID 5 of 3 HDDs, SSTF, I/O trace on):
 practice-os --preset stage2
 ```
 
+With the Stage 3 setup (single HDD, 64 blocks, indexed allocation, security):
+
+```
+practice-os --preset stage3
+```
+
+With the Stage 4 setup (4 MB reserved RAM, 16 KB dynamic virtual memory with 4 frames of 4 KB and LRU):
+
+```
+practice-os --preset stage4
+```
+
+With the Stage 5 setup (Stage 4 memory + Priority + Round-Robin scheduler with 2ms quantum, syscalls and mutexes):
+
+```
+practice-os --preset stage5
+```
+
 Run a few commands and print a transcript:
 
 ```
@@ -96,12 +114,13 @@ practice-os -c 'mkdir /notes; create /notes/todo.txt "buy disks"; write_file /no
 ### External fragmentation and compaction
 
 ```
-practice-os --alloc contiguous -c 'create /a --size 8KB; create /b --size 12KB; create /c --size 8KB; rm /b; create /big --size 20KB; fs_status --details; compact; create /big --size 20KB; fs_status'
+practice-os --alloc contiguous -c 'create /a --size 8KB; create /b --size 12KB; create /c --size 8KB; create /d --size 20KB; rm /b; create /big --size 20KB; fs_status --details; compact; create /big --size 20KB; fs_status'
 ```
 
-The first `create /big` fails: there is enough free space, but not in one
-run. `compact` packs the files together and the second one succeeds. The
-run ends with `Error: 1 of 9 commands failed`, as intended.
+Removing `/b` leaves two free runs of 3 blocks. The first `create /big`
+(5 blocks) fails: there is enough free space, but not in one run.
+`compact` packs the files together and the second one succeeds. The run
+ends with `Error: 1 of 10 commands failed`, as intended.
 
 ### Linked allocation (FAT)
 
@@ -110,7 +129,7 @@ practice-os --alloc linked -c 'create /report.txt --size 6KB; create /notes.txt 
 ```
 
 `report.txt` grows past `notes.txt`: the map shows its FAT chain jumping
-over it (`next: 04`, `next: 06`).
+over it (`next: 03`, `next: 05`, `next: 06`, skipping block 04).
 
 ### Disk-arm scheduling
 
@@ -161,6 +180,97 @@ practice-os --image session.json -c 'cat /kept/f; raid_status'
 ```
 
 The second run starts from the saved state, failed disk included.
+
+### Authentication and ACL verification
+
+```
+practice-os --preset stage3 -c 'groupadd devs; useradd carlos --group devs --password 123; mkdir /system; create /system/config.sys "root_secret"; chmod 750 /system/config.sys; login --user carlos --password 123; read_file /system/config.sys'
+```
+
+`carlos` logs in under user mode (`USER_MODE`). Reading `/system/config.sys`
+(mode `750`, owned by `root:admin`) is blocked by the ACL security check:
+`carlos` is neither the owner nor in group `admin`, and the "others" bits
+grant nothing. The run ends with `Error: 1 of 7 commands failed`.
+
+Accounts live in the simulated disk: `useradd` writes `/etc/passwd`,
+`/etc/group` and `/etc/shadow` (salted SHA-256 hashes, readable by root
+only). `logout` leaves the unprivileged `guest` session; log back in as
+`root` with `login --user root --password root`.
+
+### Encryption at rest and antivirus scan
+
+```
+practice-os --preset stage3 -c 'mkdir /home; mkdir /home/carlos; create /home/carlos/secret.txt "my secrets"; encrypt_file /home/carlos/secret.txt --key "MyKey123"; decrypt_file /home/carlos/secret.txt --key "wrong"; mkdir /system; mkdir /system/logs; create /system/logs/app.log "system ok"; create /system/logs/drop.bin "payload PRACTICE-OS-SIM:TROJAN:OPEN-BACKDOOR"; corrupt_file /system/logs/app.log; antivirus_scan /'
+```
+
+The file is encrypted with AES-256-CTR under a fresh IV and authenticated
+with HMAC-SHA256. Decrypting with the wrong key fails and leaves the file
+as it was (the run ends with `Error: 1 of 11 commands failed`).
+`corrupt_file` writes straight to the device, bypassing the integrity
+record; `antivirus_scan` compares every block of each file, directory and
+inode with its official hash, so it reports `app.log` as tampered, the
+encrypted file as intact, and `drop.bin` by its signature name.
+
+### Reserved memory, fragmentation and compaction
+
+```
+practice-os --preset stage4 -c 'create_process --name "Kernel_DiskDriver" --size 512KB --type critical; create_process --name "Kernel_NetDriver" --size 1024KB --type critical; create_process --name "Kernel_CryptoEngine" --size 512KB --type critical; terminate_process --name "Kernel_NetDriver"; memory_status --reserved; memory_compact --reserved'
+```
+
+Critical processes are placed contiguously after the 1 MB base kernel.
+Terminating the middle process creates two non-contiguous free holes
+(external fragmentation); `memory_compact --reserved` slides the remaining
+process down and restores a single contiguous free block.
+
+### Virtual memory paging, internal fragmentation and LRU
+
+```
+practice-os --preset stage4 -c 'create_process --name "Text_Editor" --size 12KB --type normal; execute_step --process Text_Editor --instruction "LOAD_DATA page 0"; execute_step --process Text_Editor --instruction "LOAD_DATA page 1"; execute_step --process Text_Editor --instruction "LOAD_DATA page 2"; create_process --name "App_Browser" --size 10KB --type normal; execute_step --process App_Browser --instruction "LOAD_DATA page 1"; translate_address --process App_Browser --page 1; execute_step --process App_Browser --instruction "LOAD_DATA page 2"; memory_status --virtual'
+```
+
+`App_Browser` calculates 3 logical pages on demand with 2048 bytes of
+internal fragmentation in its last page. When RAM fills up, accessing
+page 2 triggers a page fault and LRU evicts the least recently used page.
+With `STORE_DATA page 0` instead of `LOAD_DATA page 0`, that page is dirty
+and is written to a slot of the swap device; a clean page is dropped
+without writing, since its bytes are already on disk.
+
+### Process paging, embedded syscalls and mutex contention
+
+```
+practice-os --preset stage5 -c 'create_process --name "App_Web" --burst 8ms --priority 1 --syscall "read_disk at 5ms (duration: 4ms)"; create_process --name "App_Render" --burst 5ms --priority 2 --syscall "random"; run_simulation --process App_Render --steps 2 --pages 1,0; run_simulation --process App_Web --steps 5 --pages 2,7,2,4,5; mutex_lock --process App_Render --thread T1 --mutex Buffer_Video; mutex_lock --process App_Render --thread T2 --mutex Buffer_Video; mutex_unlock --process App_Render --thread T1 --mutex Buffer_Video; ps'
+```
+
+`run_simulation` issues dynamic page accesses against virtual memory, triggers
+an LRU replacement when dynamic RAM fills up, and blocks the process
+automatically when its scheduled syscall fires; the syscall sends a read
+request to the storage device. Thread `T2` blocks automatically when
+trying to lock a mutex already held by `T1`; the process stays `READY`
+because `T1` can still run.
+
+### Combined Priority + Round-Robin scheduling and metrics
+
+```
+practice-os --preset stage5 -c 'create_process --name "App_Web" --burst 8ms --priority 1 --syscall "read_disk at 3ms (duration: 4ms)"; create_process --name "App_Render" --burst 5ms --priority 2; create_process --name "App_API" --burst 4ms --priority 1; schedule --algorithm Priority_RR --quantum 2ms'
+```
+
+Runs Priority 1 processes in Round-Robin with a 2ms quantum, automatically
+blocks `App_Web` on disk I/O at executed time 3ms, unblocks it back into
+Priority 1 when I/O completes, and prints the final WT, TAT, context-switch
+and CPU utilization report. Waiting time is turnaround minus CPU burst
+minus time blocked on I/O. A finished process frees its memory and
+mutexes at once.
+
+### Deadlock
+
+```
+practice-os --preset stage5 -c 'create_process --name A --burst 4ms; create_process --name B --burst 4ms; mutex_lock --process A --thread T1 --mutex disk; mutex_lock --process B --thread T1 --mutex net; mutex_lock --process A --thread T1 --mutex net; mutex_lock --process B --thread T1 --mutex disk; schedule'
+```
+
+Each process holds one mutex and waits for the other's. Once all of a
+process's threads wait, the process is `BLOCKED` and leaves the ready
+queue; with nothing left to run, `schedule` stops and reports who waits
+for what.
 
 ## Simulator command reference
 
@@ -247,6 +357,86 @@ sched --queue 98,183,37,122,14 --head 53 --alg sstf
 fail_disk 2
 ```
 
+### Security and identity
+
+| Command | Description |
+|---|---|
+| `login --user NAME --password PASS` | Authenticate as user NAME (the only built-in account is `root`, password `root`) |
+| `logout` | End the session; until the next login the session is the unprivileged `guest` |
+| `whoami` | Show current user, group, and execution mode |
+| `useradd NAME [--group GROUP] [--password PASS]` | Create a user (Kernel mode only) |
+| `groupadd NAME` | Create a user group (Kernel mode only) |
+| `chmod MODE PATH` | Change permissions (e.g. `750` or `rwxr-x---`) |
+| `chown OWNER[:GROUP] PATH` | Change file owner and group (Kernel mode only) |
+| `encrypt_file PATH --key KEY` | Encrypt file content at rest with AES-256-CTR and an HMAC-SHA256 tag |
+| `decrypt_file PATH --key KEY` | Decrypt it; a wrong key fails and changes nothing |
+| `antivirus_scan [PATH]` | Check the blocks under PATH (`/` by default) against their official hashes and scan file content for signatures |
+| `corrupt_block BLOCK` | Overwrite a physical block straight on the device (Kernel mode only) |
+| `corrupt_file PATH` | Flip a byte of a file's first data block straight on the device (Kernel mode only) |
+| `sec_status` | Show security subsystem status, active user and execution mode |
+
+```
+useradd carlos --password 123
+```
+
+```
+login --user carlos --password 123
+```
+
+```
+encrypt_file /home/carlos/secret.txt --key "MyKey123"
+```
+
+```
+antivirus_scan /
+```
+
+### Memory management
+
+| Command | Description |
+|---|---|
+| `create_process --name NAME --size SIZE [--type critical\|normal]` | Create a critical reserved process or virtual paged process |
+| `terminate_process --name NAME` | Terminate a process and free its reserved segment or dynamic frames/swap |
+| `memory_status [--reserved] [--virtual]` | Show reserved map, dynamic frames, fragmentation, and swap usage |
+| `memory_compact [--reserved]` | Compact reserved contiguous RAM to eliminate external fragmentation (Kernel mode) |
+| `translate_address --process NAME --page N [--offset B]` | Translate logical page into physical frame |
+| `execute_step --process NAME --instruction "..." [--page N]` | Execute memory reference (handles HIT, page fault, swap, and replacement) |
+| `page_table --process NAME` | Show detailed page table for a virtual process |
+| `set_page_alg ALG` | Set page replacement policy: `lru`, `second_chance` or `fifo` (Kernel mode) |
+
+```
+create_process --name "App_Browser" --size 10KB --type normal
+```
+
+```
+translate_address --process App_Browser --page 1
+```
+
+```
+memory_compact --reserved
+```
+
+### Processes, threads, mutexes and scheduling
+
+| Command | Description |
+|---|---|
+| `create_process --name NAME --burst 8ms --priority 1 [--type critical\|normal] [--syscall SPEC]` | Create a process with burst time, priority, and scheduled or `random` I/O syscall |
+| `run_simulation --process NAME [--steps N] [--pages P1,P2,...]` | Run 1ms CPU steps with dynamic page references, RAM/LRU summary, and syscall blocking |
+| `create_thread --process NAME --name TID` | Create a thread inside a process |
+| `mutex_lock --process NAME --thread TID --mutex RESOURCE` | Acquire a mutex or automatically block the thread if held |
+| `mutex_unlock --process NAME --thread TID --mutex RESOURCE` | Release a mutex and wake the next waiting thread |
+| `mutex_status` | Show all mutexes, lock owners, and wait queues |
+| `schedule [--algorithm Priority_RR\|RR\|Priority] [--quantum 2ms]` | Run the CPU scheduler and print timeline and WT/TAT metrics |
+| `ps`, `process_status` | List active processes, lifecycle states, bursts, and threads |
+
+```
+create_process --name "App_Web" --burst 8ms --priority 1 --syscall "read_disk at 3ms (duration: 4ms)"
+```
+
+```
+schedule --algorithm Priority_RR --quantum 2ms
+```
+
 ## Flags
 
 Flags go before or after the subcommand and override the configuration
@@ -254,7 +444,7 @@ file (`./practice-os.yaml` or `--config FILE`).
 
 | Flag | Values |
 |---|---|
-| `--preset` | `stage1`, `stage2` |
+| `--preset` | `stage1`, `stage2`, `stage3`, `stage4`, `stage5` |
 | `--config` | a YAML file; see `practice-os.example.yaml` |
 | `--image` | a state file: loaded if it exists, saved when the session ends |
 | `--block-size` | `512B` … `64KB`, a power of two |
@@ -264,6 +454,9 @@ file (`./practice-os.yaml` or `--config FILE`).
 | `--disks` | disks in the RAID array |
 | `--sched` | `fcfs`, `sstf`, `scan`, `cscan` |
 | `--head` | initial head track |
+| `--dynamic-size` | dynamic virtual RAM size (e.g. `16KB`, `256KB`) |
+| `--page-alg` | `lru`, `second_chance`, `fifo` |
+| `--quantum` | Round-Robin quantum in milliseconds |
 | `--seed` | random seed |
 | `--ascii` | plain ASCII drawing |
 | `--animation` | `off`, `slow`, `normal`, `fast` |
@@ -277,7 +470,7 @@ practice-os --device raid --disks 4 --sched cscan --animation slow
 | Key | Action |
 |---|---|
 | `enter` | Run the command |
-| `tab` / `shift+tab` | Next / previous view (FS, I/O, RAID/SSD) |
+| `tab` / `shift+tab` | Next / previous view (FS, I/O, RAID/SSD, Security, Memory, Processes) |
 | `↑` / `↓` | Command history |
 | `pgup` / `pgdn` | Scroll the log |
 | `esc` | Skip the current animation |

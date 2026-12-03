@@ -18,9 +18,12 @@ import (
 
 // Tab names.
 const (
-	TabFS   = "FS"
-	TabIO   = "I/O"
-	TabRAID = "RAID/SSD"
+	TabFS        = "FS"
+	TabIO        = "I/O"
+	TabRAID      = "RAID/SSD"
+	TabSecurity  = "Security"
+	TabMemory    = "Memory"
+	TabProcesses = "Processes"
 )
 
 // Options configures the interface.
@@ -70,7 +73,7 @@ func New(k *kernel.Kernel, opts Options) *App {
 		k:     k,
 		sh:    shell.New(k),
 		opts:  opts,
-		tabs:  []string{TabFS, TabIO, TabRAID},
+		tabs:  []string{TabFS, TabIO, TabRAID, TabSecurity, TabMemory, TabProcesses},
 		input: in,
 		log:   viewport.New(),
 		width: 100, height: 32,

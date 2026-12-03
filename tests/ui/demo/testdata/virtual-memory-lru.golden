@@ -1,0 +1,96 @@
+> create_process --name "Text_Editor" --size 12KB --type normal
+[NORMAL PROCESS CREATION - VIRTUAL MEMORY]
+Process        : Text_Editor (PID 101)
+Process size   : 12 KB (12288 bytes)
+Page size      : 4 KB (4096 bytes)
+Page count     : 12 KB / 4 KB = 3 -> needs 3 logical pages (pages 0, 1 and 2).
+
+--- INTERNAL FRAGMENTATION ---
+Logical page 0 : 4096 bytes used (100%)
+Logical page 1 : 4096 bytes used (100%)
+Logical page 2 : 4096 bytes used (100%)
+Total internal fragmentation: 0 bytes wasted.
+Status: page table created without allocating RAM frames (demand paging).
+
+> execute_step --process Text_Editor --instruction "STORE_DATA page 0"
+[CPU - MEMORY REFERENCE]
+Text_Editor accesses logical page 0...
+- Page table lookup -> logical page 0 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 0 is missing from RAM!
+- Loading logical page 0 of Text_Editor into physical frame 0 (dynamic RAM).
+- Page table updated: logical page 0 ---> physical frame 0.
+
+> execute_step --process Text_Editor --instruction "LOAD_DATA page 1"
+[CPU - MEMORY REFERENCE]
+Text_Editor accesses logical page 1...
+- Page table lookup -> logical page 1 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 1 is missing from RAM!
+- Loading logical page 1 of Text_Editor into physical frame 1 (dynamic RAM).
+- Page table updated: logical page 1 ---> physical frame 1.
+
+> execute_step --process Text_Editor --instruction "LOAD_DATA page 2"
+[CPU - MEMORY REFERENCE]
+Text_Editor accesses logical page 2...
+- Page table lookup -> logical page 2 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 2 is missing from RAM!
+- Loading logical page 2 of Text_Editor into physical frame 2 (dynamic RAM).
+- Page table updated: logical page 2 ---> physical frame 2.
+
+> create_process --name "App_Browser" --size 10KB --type normal
+[NORMAL PROCESS CREATION - VIRTUAL MEMORY]
+Process        : App_Browser (PID 102)
+Process size   : 10 KB (10240 bytes)
+Page size      : 4 KB (4096 bytes)
+Page count     : 10 KB / 4 KB = 2.5 -> needs 3 logical pages (pages 0, 1 and 2).
+
+--- INTERNAL FRAGMENTATION ---
+Logical page 0 : 4096 bytes used (100%)
+Logical page 1 : 4096 bytes used (100%)
+Logical page 2 : 2048 bytes used (50% used)
+Total internal fragmentation: 2048 bytes wasted in logical page 2.
+Status: page table created without allocating RAM frames (demand paging).
+
+> execute_step --process App_Browser --instruction "LOAD_DATA page 1"
+[CPU - MEMORY REFERENCE]
+App_Browser accesses logical page 1...
+- Page table lookup -> logical page 1 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 1 is missing from RAM!
+- Loading logical page 1 of App_Browser into physical frame 3 (dynamic RAM).
+- Page table updated: logical page 1 ---> physical frame 3.
+
+> translate_address --process App_Browser --page 1
+[ADDRESS TRANSLATION: LOGICAL PAGE -> PHYSICAL FRAME]
+Request: logical page 1 (App_Browser) -> mapped to physical frame 3 (dynamic RAM) [HIT]
+
+> execute_step --process App_Browser --instruction "LOAD_DATA page 2"
+[CPU - MEMORY REFERENCE]
+App_Browser accesses logical page 2...
+- Page table lookup -> logical page 2 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 2 is missing from RAM!
+RAM is full. Running page replacement (LRU):
+- Access history: logical page 0 of PID 101 (Text_Editor) is the least recently used (not referenced in the last 4 memory accesses).
+- Evicting logical page 0 of PID 101 from RAM -> modified (dirty), written to swap slot 0 (disk).
+- Loading logical page 2 of App_Browser into physical frame 0 (dynamic RAM).
+- Page table updated: logical page 2 ---> physical frame 0.
+
+> memory_status --virtual
+--- VIRTUAL MEMORY AND DYNAMIC RAM (Total: 16 KB - 4 frames of 4 KB) ---
+Replacement algorithm: LRU | Hits: 0 | Page faults: 5 | Swaps (out/in): 1 / 0
+Frames in use: 4 / 4 (100%)
+Frame 0 : App_Browser (PID 102) - logical page 2
+Frame 1 : Text_Editor (PID 101) - logical page 1
+Frame 2 : Text_Editor (PID 101) - logical page 2
+Frame 3 : App_Browser (PID 102) - logical page 1
+
+Processes in virtual memory:
+- Text_Editor (PID 101): 12 KB | 3 pages (2 in RAM, 1 in swap) | internal fragmentation: 0 bytes
+- App_Browser (PID 102): 10 KB | 3 pages (2 in RAM, 0 in swap) | internal fragmentation: 2048 bytes
+Swap area (disk): 1 page(s)
+- PID 101 (Text_Editor) : logical page 0 (slot 0)
+Total internal fragmentation: 2048 bytes
+

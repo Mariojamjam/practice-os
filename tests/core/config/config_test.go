@@ -196,6 +196,36 @@ func TestStage2Preset(t *testing.T) {
 	}
 }
 
+func TestStage3Preset(t *testing.T) {
+	cfg, err := config.Load(config.Options{Dir: t.TempDir(), Overrides: config.Overrides{Preset: ptr("stage3")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Preset != "stage3" || cfg.Disk.Blocks != 64 || cfg.FS.Alloc != config.AllocIndexed {
+		t.Errorf("unexpected stage3 config: %+v", cfg)
+	}
+}
+
+func TestStage4Preset(t *testing.T) {
+	cfg, err := config.Load(config.Options{Dir: t.TempDir(), Overrides: config.Overrides{Preset: ptr("stage4")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Preset != "stage4" || cfg.Memory.ReservedSize != config.Size(4*config.MB) || cfg.Memory.DynamicSize != config.Size(16*config.KB) || cfg.Memory.Algorithm != "lru" {
+		t.Errorf("unexpected stage4 config: %+v", cfg)
+	}
+}
+
+func TestStage5Preset(t *testing.T) {
+	cfg, err := config.Load(config.Options{Dir: t.TempDir(), Overrides: config.Overrides{Preset: ptr("stage5")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Preset != "stage5" || cfg.Process.Scheduler != "Priority_RR" || cfg.Process.QuantumMs != 2 || cfg.Process.DefaultSize != config.Size(32*config.KB) {
+		t.Errorf("unexpected stage5 config: %+v", cfg)
+	}
+}
+
 func TestIOOverrides(t *testing.T) {
 	cfg, err := config.Load(config.Options{Dir: t.TempDir(), Overrides: config.Overrides{
 		Device: ptr(config.DeviceSSD), Disks: ptr(4), Scheduler: ptr("cscan"), Head: ptr(7),

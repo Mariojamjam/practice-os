@@ -1,7 +1,9 @@
 // Package fs implements a hierarchical file system on top of a block
-// device. All metadata (directories, plus inodes or the FAT depending on
-// the allocation strategy) is stored in device blocks; the only in-memory
-// state is the free-block bitmap, the root block and the working directory.
+// device. All metadata (directories with each node's owner, group and
+// permission bits, plus inodes or the FAT depending on the allocation
+// strategy) is stored in device blocks; the only in-memory state is the
+// free-block bitmap, the root block, the working directory and the
+// credentials operations run with.
 package fs
 
 import (
@@ -48,6 +50,11 @@ type Node struct {
 	Size int64
 	// Block is the directory block, for directories.
 	Block int64
+	// UID and GID own the node; Mode holds its permission bits.
+	UID, GID uint16
+	Mode     Mode
+	// Encrypted is true when the content is stored encrypted.
+	Encrypted bool
 
 	ref alloc.Ref
 }
@@ -59,6 +66,7 @@ type FS struct {
 	al   alloc.Allocator
 	root int64
 	cwd  string
+	cred Cred
 }
 
 // New formats dev with the given allocation strategy and returns the file
@@ -180,6 +188,9 @@ func (f *FS) Chdir(p string) error {
 	if l.e.kind != KindDir {
 		return pathErr(p, ErrNotDir)
 	}
+	if err := f.check(abs, l.e, AccessSearch); err != nil {
+		return err
+	}
 	f.cwd = abs
 	return nil
 }
@@ -204,6 +215,9 @@ func (f *FS) List(p string) ([]Node, error) {
 	}
 	if l.e.kind != KindDir {
 		return []Node{makeNode(abs, l.e)}, nil
+	}
+	if err := f.check(abs, l.e, AccessRead); err != nil {
+		return nil, err
 	}
 	entries, err := f.readDir(l.e.block())
 	if err != nil {
@@ -266,7 +280,7 @@ func (f *FS) Mkdir(p string) error {
 	if err := f.writeDir(b, nil); err != nil {
 		return err
 	}
-	entries = append(entries, entry{name: name, kind: KindDir, ref: alloc.Ref{A: uint32(b)}})
+	entries = append(entries, f.newEntry(name, KindDir, 0, alloc.Ref{A: uint32(b)}))
 	return f.writeDir(parent, entries)
 }
 
@@ -284,7 +298,7 @@ func (f *FS) Create(p string, data []byte) error {
 	if err := f.writeData(ino, data, 0); err != nil {
 		return err
 	}
-	entries = append(entries, entry{name: name, kind: KindFile, size: ino.Size, ref: f.al.Ref(ino)})
+	entries = append(entries, f.newEntry(name, KindFile, ino.Size, f.al.Ref(ino)))
 	return f.writeDir(parent, entries)
 }
 
@@ -298,37 +312,62 @@ func (f *FS) Read(p string) ([]byte, error) {
 	if l.e.kind != KindFile {
 		return nil, pathErr(p, ErrIsDir)
 	}
+	if err := f.check(abs, l.e, AccessRead); err != nil {
+		return nil, err
+	}
 	return f.readFile(l.e)
 }
 
 // Append adds data to the end of file p.
 func (f *FS) Append(p string, data []byte) error {
-	old, err := f.Read(p)
+	l, old, err := f.openForWrite(p)
 	if err != nil {
 		return err
 	}
-	return f.setContent(p, append(old, data...), int64(len(old)))
+	return f.store(l, append(old, data...), int64(len(old)), nil)
 }
 
 // Overwrite replaces the content of file p.
 func (f *FS) Overwrite(p string, data []byte) error {
-	if _, err := f.Read(p); err != nil {
+	l, _, err := f.openForWrite(p)
+	if err != nil {
 		return err
 	}
-	return f.setContent(p, data, 0)
+	return f.store(l, data, 0, nil)
 }
 
 // Resize truncates file p, or extends it with synthetic content.
 func (f *FS) Resize(p string, size int64) error {
-	old, err := f.Read(p)
+	l, old, err := f.openForWrite(p)
 	if err != nil {
 		return err
 	}
 	cur := int64(len(old))
 	if size <= cur {
-		return f.setContent(p, old[:size], size)
+		return f.store(l, old[:size], size, nil)
 	}
-	return f.setContent(p, append(old, Synthetic(cur, size-cur)...), cur)
+	return f.store(l, append(old, Synthetic(cur, size-cur)...), cur, nil)
+}
+
+// openForWrite finds file p for an ordinary write: it needs write access
+// and must not be encrypted. It returns the current content.
+func (f *FS) openForWrite(p string) (loc, []byte, error) {
+	abs := f.abs(p)
+	l, err := f.lookup(abs)
+	if err != nil {
+		return loc{}, nil, pathErr(p, err)
+	}
+	if l.e.kind != KindFile {
+		return loc{}, nil, pathErr(p, ErrIsDir)
+	}
+	if err := f.check(abs, l.e, AccessWrite); err != nil {
+		return loc{}, nil, err
+	}
+	if l.e.encrypted {
+		return loc{}, nil, pathErr(p, ErrEncrypted)
+	}
+	old, err := f.readFile(l.e)
+	return l, old, err
 }
 
 // Remove deletes p. A non-empty directory needs recursive.
@@ -343,6 +382,14 @@ func (f *FS) Remove(p string, recursive bool) error {
 	l, err := f.lookup(abs)
 	if err != nil {
 		return pathErr(p, err)
+	}
+	if err := f.check(path.Dir(abs), l.dir, AccessWrite); err != nil {
+		return err
+	}
+	if l.e.kind == KindDir {
+		if err := f.checkRemovable(abs, l.e); err != nil {
+			return err
+		}
 	}
 	if l.e.kind == KindDir && !recursive {
 		children, err := f.readDir(l.e.block())
@@ -373,6 +420,9 @@ func (f *FS) Move(src, dst string) error {
 	sl, err := f.lookup(sAbs)
 	if err != nil {
 		return pathErr(src, err)
+	}
+	if err := f.check(path.Dir(sAbs), sl.dir, AccessWrite); err != nil {
+		return err
 	}
 	if dl, err := f.lookup(dAbs); err == nil {
 		if dl.e.kind != KindDir {
@@ -418,27 +468,33 @@ func (f *FS) Move(src, dst string) error {
 	return nil
 }
 
-// loc is where an entry lives: the directory block holding it and its index.
-// The root has parent -1.
+// loc is where an entry lives: the directory block holding it, the
+// directory's own entry and the entry's index. The root has parent -1.
 type loc struct {
 	parent int64
+	dir    entry
 	idx    int
 	e      entry
 }
 
 func (f *FS) rootEntry() entry {
-	return entry{name: "/", kind: KindDir, ref: alloc.Ref{A: uint32(f.root)}}
+	return entry{name: "/", kind: KindDir, ref: alloc.Ref{A: uint32(f.root)}, mode: DefaultDirMode}
 }
 
-// lookup resolves an absolute, clean path by reading directory blocks.
+// lookup resolves an absolute, clean path by reading directory blocks. Every
+// directory it goes through needs search (execute) permission.
 func (f *FS) lookup(abs string) (loc, error) {
 	cur := loc{parent: -1, idx: -1, e: f.rootEntry()}
 	if abs == "/" {
 		return cur, nil
 	}
+	walked := "/"
 	for _, part := range strings.Split(abs[1:], "/") {
 		if cur.e.kind != KindDir {
 			return loc{}, ErrNotDir
+		}
+		if err := f.check(walked, cur.e, AccessSearch); err != nil {
+			return loc{}, err
 		}
 		dir := cur.e.block()
 		entries, err := f.readDir(dir)
@@ -448,15 +504,49 @@ func (f *FS) lookup(abs string) (loc, error) {
 		found := false
 		for i, e := range entries {
 			if e.name == part {
-				cur, found = loc{parent: dir, idx: i, e: e}, true
+				cur, found = loc{parent: dir, dir: cur.e, idx: i, e: e}, true
 				break
 			}
 		}
 		if !found {
 			return loc{}, ErrNotFound
 		}
+		walked = path.Join(walked, part)
 	}
 	return cur, nil
+}
+
+// checkRemovable makes sure the directory e at abs can be emptied: every
+// directory inside it needs read, write and search permission.
+func (f *FS) checkRemovable(abs string, e entry) error {
+	if f.cred.UID == RootUID {
+		return nil
+	}
+	for _, a := range []Access{AccessRead, AccessWrite, AccessSearch} {
+		if err := f.check(abs, e, a); err != nil {
+			return err
+		}
+	}
+	children, err := f.readDir(e.block())
+	if err != nil {
+		return err
+	}
+	for _, c := range children {
+		if c.kind == KindDir {
+			if err := f.checkRemovable(path.Join(abs, c.name), c); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (f *FS) newEntry(name string, kind Kind, size int64, ref alloc.Ref) entry {
+	mode := DefaultFileMode
+	if kind == KindDir {
+		mode = DefaultDirMode
+	}
+	return entry{name: name, kind: kind, size: size, ref: ref, uid: f.cred.UID, gid: f.cred.GID, mode: mode}
 }
 
 // prepareCreate checks that abs can be created: its parent is a directory
@@ -467,12 +557,19 @@ func (f *FS) prepareCreate(abs string, needRoom bool) (int64, []entry, string, e
 	if err := validName(name); err != nil {
 		return 0, nil, "", err
 	}
-	pl, err := f.lookup(path.Clean(dir))
+	parentPath := path.Clean(dir)
+	pl, err := f.lookup(parentPath)
 	if err != nil {
 		return 0, nil, "", err
 	}
 	if pl.e.kind != KindDir {
 		return 0, nil, "", ErrNotDir
+	}
+	if err := f.check(parentPath, pl.e, AccessWrite); err != nil {
+		return 0, nil, "", err
+	}
+	if err := f.check(parentPath, pl.e, AccessSearch); err != nil {
+		return 0, nil, "", err
 	}
 	entries, err := f.readDir(pl.e.block())
 	if err != nil {
@@ -500,20 +597,17 @@ func validName(name string) error {
 	return nil
 }
 
-// setContent stores data as the new content of file p, writing blocks from
-// byte offset from onwards (earlier blocks are unchanged).
-func (f *FS) setContent(p string, data []byte, from int64) error {
-	l, err := f.lookup(f.abs(p))
-	if err != nil {
-		return pathErr(p, err)
-	}
+// store writes data as the new content of the file at l, writing blocks
+// from byte offset from onwards (earlier blocks are unchanged). A non-nil
+// encrypted also updates the entry's encryption flag.
+func (f *FS) store(l loc, data []byte, from int64, encrypted *bool) error {
 	ino, err := f.al.Load(l.e.ref, l.e.size)
 	if err != nil {
 		return err
 	}
 	ino.Size = int64(len(data))
 	if err := f.al.Resize(ino, f.blocksFor(ino.Size)); err != nil {
-		return pathErr(p, err)
+		return err
 	}
 	if err := f.writeData(ino, data, from); err != nil {
 		return err
@@ -523,6 +617,9 @@ func (f *FS) setContent(p string, data []byte, from int64) error {
 		return err
 	}
 	entries[l.idx].size, entries[l.idx].ref = ino.Size, f.al.Ref(ino)
+	if encrypted != nil {
+		entries[l.idx].encrypted = *encrypted
+	}
 	return f.writeDir(l.parent, entries)
 }
 
@@ -550,7 +647,8 @@ func (f *FS) writeData(ino *alloc.Inode, data []byte, from int64) error {
 	blocks := f.al.Blocks(ino)
 	for i := from / bs; i < int64(len(blocks)); i++ {
 		end := min((i+1)*bs, int64(len(data)))
-		if err := f.dev.Write(blocks[i], data[i*bs:end]); err != nil {
+		payload := data[i*bs : end]
+		if err := f.dev.Write(blocks[i], payload); err != nil {
 			return err
 		}
 	}
@@ -614,7 +712,8 @@ func (f *FS) abs(p string) string {
 }
 
 func makeNode(abs string, e entry) Node {
-	n := Node{Path: abs, Name: e.name, Kind: e.kind, Size: e.size, ref: e.ref}
+	n := Node{Path: abs, Name: e.name, Kind: e.kind, Size: e.size, ref: e.ref,
+		UID: e.uid, GID: e.gid, Mode: e.mode, Encrypted: e.encrypted}
 	if e.kind == KindDir {
 		n.Block, n.Size = e.block(), 0
 	}

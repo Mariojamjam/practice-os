@@ -24,11 +24,11 @@ import (
 
 // flags are the global flags; each one overrides the config only when set.
 type flags struct {
-	config, preset, image, blockSize, alloc, device, sched, animation string
-	blocks, disks, head                                               int
-	seed                                                              int64
-	ascii                                                             bool
-	commands                                                          string
+	config, preset, image, blockSize, alloc, device, sched, dynamicSize, pageAlg, animation string
+	blocks, disks, head                                                                     int
+	seed, quantum                                                                           int64
+	ascii                                                                                   bool
+	commands                                                                                string
 }
 
 // NewRootCmd returns the practice-os root command.
@@ -76,6 +76,9 @@ func NewRootCmd() *cobra.Command {
 	pf.IntVar(&f.disks, "disks", 0, "number of disks in the RAID array")
 	pf.StringVar(&f.sched, "sched", "", "disk-arm scheduler: fcfs, sstf, scan or cscan")
 	pf.IntVar(&f.head, "head", 0, "initial head track")
+	pf.StringVar(&f.dynamicSize, "dynamic-size", "", "dynamic virtual memory size, e.g. 16KB or 256KB")
+	pf.StringVar(&f.pageAlg, "page-alg", "", "page replacement algorithm: lru, second_chance or fifo")
+	pf.Int64Var(&f.quantum, "quantum", 0, "Round-Robin quantum in milliseconds")
 	pf.Int64Var(&f.seed, "seed", 0, "random seed")
 	pf.BoolVar(&f.ascii, "ascii", false, "draw with plain ASCII characters")
 	pf.StringVar(&f.animation, "animation", "", "TUI animation speed: off, slow, normal or fast")
@@ -167,6 +170,19 @@ func loadConfig(cmd *cobra.Command, f *flags) (config.Config, error) {
 	}
 	if changed("head") {
 		o.Head = &f.head
+	}
+	if changed("dynamic-size") {
+		size, err := config.ParseSize(f.dynamicSize)
+		if err != nil {
+			return config.Config{}, err
+		}
+		o.DynamicSize = &size
+	}
+	if changed("page-alg") {
+		o.PageAlg = &f.pageAlg
+	}
+	if changed("quantum") {
+		o.QuantumMs = &f.quantum
 	}
 	if changed("seed") {
 		o.Seed = &f.seed

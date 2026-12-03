@@ -1,0 +1,15 @@
+# preset: stage3
+# Data encryption at rest and simulated antivirus integrity scan.
+#
+# Encrypts a secret file with AES-256 before writing to physical blocks,
+# simulates an unauthorized direct block modification in a system log,
+# and runs the integrity scanner to detect corrupted hashes and verify encryption.
+mkdir /home
+mkdir /home/carlos
+create /home/carlos/secret.txt "my confidential secret at rest"
+mkdir /system
+mkdir /system/logs
+create /system/logs/app.log "2026-11-15 kernel boot ok"
+encrypt_file /home/carlos/secret.txt --key "MyKey123"
+corrupt_file /system/logs/app.log
+antivirus_scan /

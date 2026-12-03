@@ -4,6 +4,7 @@ package render
 
 import (
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode"
@@ -13,6 +14,7 @@ import (
 	"github.com/Mariojamjam/practice-os/core/fs"
 	"github.com/Mariojamjam/practice-os/core/fs/alloc"
 	"github.com/Mariojamjam/practice-os/core/fs/diag"
+	"github.com/Mariojamjam/practice-os/core/security"
 	"github.com/Mariojamjam/practice-os/ui/shell"
 )
 
@@ -64,6 +66,45 @@ func Result(r shell.Result, o Options) string {
 		rebuildResult(&b, r)
 	case shell.WearResult:
 		wearResult(&b, r)
+	case shell.LoginResult:
+		fmt.Fprintf(&b, "Authenticated. User: '%s' | Group: '%s' | Mode: %s\n", r.User, r.Group, r.Mode)
+	case shell.WhoamiResult:
+		fmt.Fprintf(&b, "User: '%s' | Group: '%s' | Mode: %s\n", r.User, r.Group, r.Mode)
+	case shell.EncryptResult:
+		fmt.Fprintf(&b, "File '%s' encrypted.\n", r.Path)
+		fmt.Fprintf(&b, "Written to the physical blocks: \"%s (encrypted ciphertext)\"\n", r.CipherHex)
+	case shell.DecryptResult:
+		fmt.Fprintf(&b, "File '%s' decrypted.\n", r.Path)
+	case shell.ScanResult:
+		scanResult(&b, r)
+	case shell.SecurityStatusResult:
+		securityStatus(&b, r)
+	case shell.CreateProcessResult:
+		createProcessResult(&b, r)
+	case shell.TerminateProcessResult:
+		terminateProcessResult(&b, r)
+	case shell.MemoryStatusResult:
+		memoryStatusResult(&b, r)
+	case shell.MemoryCompactResult:
+		memoryCompactResult(&b, r)
+	case shell.TranslateAddressResult:
+		translateAddressResult(&b, r)
+	case shell.ExecuteStepResult:
+		executeStepResult(&b, r)
+	case shell.PageTableResult:
+		pageTableResult(&b, r)
+	case shell.ProcessCreateResult:
+		processCreateResult(&b, r)
+	case shell.SimulationResult:
+		simulationResult(&b, r)
+	case shell.MutexResult:
+		mutexResult(&b, r)
+	case shell.MutexStatusResult:
+		mutexStatusResult(&b, r)
+	case shell.ScheduleResult:
+		scheduleResult(&b, r)
+	case shell.ProcessListResult:
+		processListResult(&b, r)
 	default:
 		fmt.Fprintf(&b, "%v\n", r)
 	}
@@ -72,7 +113,64 @@ func Result(r shell.Result, o Options) string {
 
 // Error renders a command error.
 func Error(err error) string {
+	var aclErr *security.ACLError
+	if errors.As(err, &aclErr) {
+		return aclCheck(aclErr)
+	}
+	var privErr *security.PrivilegeError
+	if errors.As(err, &privErr) {
+		return fmt.Sprintf("[DENIED]: operation '%s' is privileged and needs kernel mode (root). Current mode: %s\nUnauthorized attempt recorded in the system log.\n", privErr.Op, privErr.Mode)
+	}
 	return "error: " + err.Error() + "\n"
+}
+
+func aclCheck(e *security.ACLError) string {
+	var b strings.Builder
+	b.WriteString("[SECURITY - ACL CHECK]\n")
+	fmt.Fprintf(&b, "Object      : %s\n", e.Path)
+	fmt.Fprintf(&b, "Owner       : %s (group: %s)\n", e.Owner, e.Group)
+	fmt.Fprintf(&b, "Permissions : %s (%s)\n", e.Mode, e.Mode.Octal())
+	fmt.Fprintf(&b, "Requested   : %s by '%s' (group: %s)\n\n", strings.ToUpper(e.Need.String()), e.User, e.UserGroup)
+	if e.Need == fs.AccessOwner {
+		fmt.Fprintf(&b, "[DENIED]: only the owner of '%s' or root may do that; '%s' is not.\n", e.Path, e.User)
+	} else {
+		fmt.Fprintf(&b, "[DENIED]: user '%s' has no %s permission on '%s'.\n", e.User, e.Need, e.Path)
+	}
+	b.WriteString("Unauthorized attempt recorded in the system log.\n")
+	return b.String()
+}
+
+func scanResult(b *strings.Builder, r shell.ScanResult) {
+	b.WriteString("[SECURITY - INTEGRITY SCAN]\n")
+	fmt.Fprintf(b, "Scanning %d files for malicious signatures and corrupted hashes...\n", r.FilesAnalyzed)
+	for _, e := range r.Entries {
+		fmt.Fprintf(b, "- %-25s : %s\n", e.Path, e.Status)
+		if e.Details != "" {
+			fmt.Fprintf(b, "  Result: %s\n", e.Details)
+		}
+	}
+}
+
+func securityStatus(b *strings.Builder, r shell.SecurityStatusResult) {
+	b.WriteString("[SECURITY STATUS]\n")
+	fmt.Fprintf(b, "Active user: '%s' | Group: '%s' | Mode: %s\n", r.CurrentUser, r.CurrentGroup, r.Mode)
+	var users []string
+	for _, u := range r.Users {
+		users = append(users, fmt.Sprintf("%s (UID %d, %s)", u.Name, u.UID, u.Group))
+	}
+	fmt.Fprintf(b, "Users (%d): %s\n", len(r.Users), strings.Join(users, ", "))
+	var groups []string
+	for _, g := range r.Groups {
+		groups = append(groups, fmt.Sprintf("%s (GID %d)", g.Name, g.GID))
+	}
+	fmt.Fprintf(b, "Groups (%d): %s\n", len(r.Groups), strings.Join(groups, ", "))
+	fmt.Fprintf(b, "Blocks with a tracked hash: %d\n", r.TrackedBlocks)
+	if len(r.AuditLog) > 0 {
+		b.WriteString("\nRecent audit log:\n")
+		for _, l := range r.AuditLog[max(0, len(r.AuditLog)-5):] {
+			fmt.Fprintf(b, "  * %s\n", l)
+		}
+	}
 }
 
 func nodeLabel(name string, kind fs.Kind, size int64) string {
@@ -104,7 +202,11 @@ func tree(b *strings.Builder, root shell.TreeNode, o Options) {
 			if i == len(children)-1 {
 				connector, next = last, "    "
 			}
-			b.WriteString(prefix + connector + nodeLabel(c.Name, c.Kind, c.Size) + "\n")
+			label := nodeLabel(c.Name, c.Kind, c.Size)
+			if c.Denied {
+				label += " (permission denied)"
+			}
+			b.WriteString(prefix + connector + label + "\n")
 			walk(c.Children, prefix+next)
 		}
 	}

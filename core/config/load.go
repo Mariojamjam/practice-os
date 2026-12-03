@@ -38,17 +38,20 @@ func Presets() []string {
 // Overrides holds values set explicitly (e.g. by CLI flags). Nil fields are
 // left untouched.
 type Overrides struct {
-	Preset    *string
-	Seed      *int64
-	BlockSize *int64
-	Blocks    *int
-	Alloc     *string
-	Device    *string
-	Disks     *int
-	Scheduler *string
-	Head      *int
-	ASCII     *bool
-	Animation *string
+	Preset      *string
+	Seed        *int64
+	BlockSize   *int64
+	Blocks      *int
+	Alloc       *string
+	Device      *string
+	Disks       *int
+	Scheduler   *string
+	Head        *int
+	DynamicSize *int64
+	PageAlg     *string
+	QuantumMs   *int64
+	ASCII       *bool
+	Animation   *string
 }
 
 // Options controls Load.
@@ -175,6 +178,15 @@ func applyOverrides(cfg *Config, o Overrides) {
 	}
 	if o.Head != nil {
 		cfg.IO.Head = *o.Head
+	}
+	if o.DynamicSize != nil {
+		cfg.Memory.DynamicSize = Size(*o.DynamicSize)
+	}
+	if o.PageAlg != nil {
+		cfg.Memory.Algorithm = *o.PageAlg
+	}
+	if o.QuantumMs != nil {
+		cfg.Process.QuantumMs = *o.QuantumMs
 	}
 	if o.ASCII != nil {
 		cfg.UI.ASCII = *o.ASCII

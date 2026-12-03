@@ -84,6 +84,13 @@ func TestFailAndRebuild(t *testing.T) {
 		got := render.Result(shell.FailResult{Array: name, Level: level, Disk: 2}, render.Options{})
 		contains(t, got, "[SIMULATED FAILURE] Disk 2 failed and its contents were wiped.\n", want)
 	}
+	failed := map[string]shell.FailResult{
+		"RAID 5 has failed: 2 disks are down and parity covers only one; their data is lost.\n": {Array: "RAID 5", Level: 5, Disk: 3, FailedDisks: 2, TotalDisks: 4},
+		"RAID 1 has failed: every mirror is lost.\n":                                            {Array: "RAID 1", Level: 1, Disk: 2, FailedDisks: 2, TotalDisks: 2},
+	}
+	for want, r := range failed {
+		contains(t, render.Result(r, render.Options{}), want)
+	}
 	got := render.Result(shell.RebuildResult{Array: "RAID 1", Rebuilt: nil}, render.Options{})
 	if got != "" {
 		t.Errorf("nothing rebuilt = %q", got)
