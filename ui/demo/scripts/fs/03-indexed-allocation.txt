@@ -3,8 +3,10 @@
 # Difference from the course specification: every directory occupies a
 # metadata block (the specification shows one only for '/'), so /system
 # and /system/logs take blocks 01 and 02, and the file's inode and data
-# blocks start two blocks later.
+# blocks start two blocks later. A 60 KB file then fails: the disk has
+# not enough free blocks left.
 mkdir /system
 mkdir /system/logs
 create /system/logs/app.log --size 10KB
 fs_status --details
+create /big.bin --size 60KB

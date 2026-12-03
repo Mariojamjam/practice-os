@@ -20,3 +20,12 @@ Scanning 2 files for malicious signatures and corrupted hashes...
 - /system/logs/app.log      : [ALERT] Block hash differs from the official record!
   Result: Possible unauthorized direct modification of the disk block.
 
+> decrypt_file /home/carlos/secret.txt --key "WrongKey"
+error: /home/carlos/secret.txt: decryption failed: wrong key or tampered data
+
+> decrypt_file /home/carlos/secret.txt --key "MyKey123"
+File '/home/carlos/secret.txt' decrypted.
+
+> read_file /home/carlos/secret.txt
+my confidential secret at rest
+

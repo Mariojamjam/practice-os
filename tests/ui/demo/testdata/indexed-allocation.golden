@@ -26,3 +26,6 @@ External fragmentation       : 0 bytes
 Metadata overhead            : 4 blocks (16 KB)
 Compaction needed            : NO (indexed allocation: files need not be contiguous)
 
+> create /big.bin --size 60KB
+error: /big.bin: no space left on disk
+

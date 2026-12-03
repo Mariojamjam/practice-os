@@ -4,6 +4,8 @@
 # Encrypts a secret file with AES-256 before writing to physical blocks,
 # simulates an unauthorized direct block modification in a system log,
 # and runs the integrity scanner to detect corrupted hashes and verify encryption.
+# Finally the secret is decrypted: a wrong key is rejected, the right one
+# restores the plaintext.
 mkdir /home
 mkdir /home/carlos
 create /home/carlos/secret.txt "my confidential secret at rest"
@@ -13,3 +15,6 @@ create /system/logs/app.log "2026-11-15 kernel boot ok"
 encrypt_file /home/carlos/secret.txt --key "MyKey123"
 corrupt_file /system/logs/app.log
 antivirus_scan /
+decrypt_file /home/carlos/secret.txt --key "WrongKey"
+decrypt_file /home/carlos/secret.txt --key "MyKey123"
+read_file /home/carlos/secret.txt

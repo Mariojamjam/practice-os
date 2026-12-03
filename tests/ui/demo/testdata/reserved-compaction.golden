@@ -27,6 +27,9 @@ Largest contiguous free block    : 1024 KB (1.0 MB)
 External fragmentation           : YES (2 non-contiguous holes)
 Status: a contiguous request larger than 1024 KB will fail: no single hole fits it.
 
+> create_process --name "Kernel_Large" --size 1536KB --type critical
+error: insufficient contiguous space in reserved memory: 2097152 bytes free in 2 holes (largest contiguous hole: 1048576 bytes, requested: 1572864 bytes); run memory_compact
+
 > memory_compact --reserved
 [COMPACTING THE RESERVED RAM AREA]
 Relocating segments to remove external fragmentation...
@@ -38,4 +41,20 @@ Relocating segments to remove external fragmentation...
 [1.5 MB - 2.0 MB] : Kernel_CryptoEngine   (512 KB) [USED]
 [2.0 MB - 4.0 MB] : Contiguous free block (2048 KB) [FREE]
 Result: external fragmentation removed. Largest contiguous block: 2048 KB.
+
+> create_process --name "Kernel_Large" --size 1536KB --type critical
+- Allocated contiguously in the reserved area: [2.0 MB to 3.5 MB] (1536 KB)
+
+> memory_status --reserved
+--- RESERVED RAM AREA MAP (Total: 4 MB - contiguous allocation) ---
+[0.0 MB - 1.0 MB] : OS kernel base        (1024 KB) [USED]
+[1.0 MB - 1.5 MB] : Kernel_DiskDriver     (512 KB) [USED]
+[1.5 MB - 2.0 MB] : Kernel_CryptoEngine   (512 KB) [USED]
+[2.0 MB - 3.5 MB] : Kernel_Large          (1536 KB) [USED]
+[3.5 MB - 4.0 MB] : Contiguous free block (512 KB) [FREE]
+
+--- EXTERNAL FRAGMENTATION ---
+Free memory in the reserved area : 512 KB (0.5 MB)
+Largest contiguous free block    : 512 KB (0.5 MB)
+External fragmentation           : NO (free space is contiguous)
 
