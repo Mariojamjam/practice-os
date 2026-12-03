@@ -1,0 +1,15 @@
+# preset: stage2
+# flags: --raid-level 4
+# RAID 4: striping with parity on a dedicated disk, failure and XOR recovery.
+#
+# The same steps as raid5-recovery, but every stripe keeps its parity on
+# the last disk instead of rotating it, which makes that disk a write
+# bottleneck.
+io_trace off
+mkdir /data
+create /data/sheet.csv --size 8KB
+raid_status /data/sheet.csv
+fail_disk 2
+read_file /data/sheet.csv
+rebuild
+raid_status /data/sheet.csv

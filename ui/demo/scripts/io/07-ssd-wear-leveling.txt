@@ -1,0 +1,12 @@
+# flags: --device ssd
+# SSD: out-of-place writes and wear leveling.
+#
+# An SSD has no head to move. Rewriting the same logical block sends each
+# write to a fresh physical page, so erases are spread across the device
+# instead of wearing one page out.
+io_trace on
+create /log --size 4KB
+write_file /log --size 4KB
+write_file /log --size 4KB
+write_file /log --size 4KB
+ssd_wear

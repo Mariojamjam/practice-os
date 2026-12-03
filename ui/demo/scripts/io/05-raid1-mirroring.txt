@@ -1,0 +1,13 @@
+# preset: stage2
+# flags: --raid-level 1 --disks 2
+# RAID 1: every block mirrored on both disks, surviving a disk failure.
+#
+# The file is written twice, once per disk; after Disk 2 fails, the read is
+# served by the surviving copy and the rebuild copies it back.
+io_trace off
+create /f.txt --size 8KB
+raid_status /f.txt
+fail_disk 2
+read_file /f.txt
+rebuild
+raid_status /f.txt

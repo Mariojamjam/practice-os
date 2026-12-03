@@ -1,0 +1,28 @@
+=== ssd-wear-leveling: SSD: out-of-place writes and wear leveling. [preset stage1 --device ssd] ===
+
+> io_trace on
+I/O trace on: each command shows its requests and their scheduling.
+
+> create /log --size 4KB
+[I/O - SSD] 4 requests, served in arrival order (no head to move): [R 0->page 0, W 1->page 1, W 2->page 2, W 0->page 3]
+Flash pages erased: 1
+
+> write_file /log --size 4KB
+[I/O - SSD] 8 requests, served in arrival order (no head to move): [R 0->page 3, R 1->page 1, R 2->page 2, R 1->page 1, W 1->page 4, W 2->page 5, R 0->page 3, W 0->page 6]
+Flash pages erased: 3
+
+> write_file /log --size 4KB
+[I/O - SSD] 8 requests, served in arrival order (no head to move): [R 0->page 6, R 1->page 4, R 2->page 5, R 1->page 4, W 1->page 7, W 2->page 8, R 0->page 6, W 0->page 9]
+Flash pages erased: 3
+
+> write_file /log --size 4KB
+[I/O - SSD] 8 requests, served in arrival order (no head to move): [R 0->page 9, R 1->page 7, R 2->page 8, R 1->page 7, W 1->page 10, W 2->page 11, R 0->page 9, W 0->page 12]
+Flash pages erased: 3
+
+> ssd_wear
+[SSD WEAR - SSD] 16 logical blocks on 18 flash pages (2 spare)
+Erases per page : min 0 | max 1 | average 0.56
+Writes per page : min 0 | max 1 | average 0.72
+Distribution    : 0 erases: 8 pages | 1 erase: 10 pages
+FTL (logical -> page): 0->12, 1->10, 2->11
+

@@ -1,0 +1,50 @@
+=== raid1-mirroring: RAID 1: every block mirrored on both disks, surviving a disk failure. [preset stage2 --raid-level 1 --disks 2] ===
+
+> io_trace off
+I/O trace off.
+
+> create /f.txt --size 8KB
+> raid_status /f.txt
+Active array: RAID 1 (2 physical disks, 4 KB blocks) | capacity: 200 blocks (800 KB)
+Disk 1: OK | Disk 2: OK
+
+[I/O - DISK DISTRIBUTION OF '/f.txt']
+Stripe 001:
+  Disk 1: [block 001: FILE_INODE file '/f.txt']
+  Disk 2: [block 001: FILE_INODE file '/f.txt'] (mirror)
+Stripe 002:
+  Disk 1: [block 002: DATA '/f.txt' (block 1 - 4096 bytes used)]
+  Disk 2: [block 002: DATA '/f.txt' (block 1 - 4096 bytes used)] (mirror)
+Stripe 003:
+  Disk 1: [block 003: DATA '/f.txt' (block 2 - 4096 bytes used)]
+  Disk 2: [block 003: DATA '/f.txt' (block 2 - 4096 bytes used)] (mirror)
+
+> fail_disk 2
+[SIMULATED FAILURE] Disk 2 failed and its contents were wiped.
+RAID 1 is degraded: reads use the surviving mirrors.
+
+> read_file /f.txt
+'/f.txt': 8192 bytes (8 KB); first 64 bytes:
+00000000  41 42 43 44 45 46 47 48  49 4a 4b 4c 4d 4e 4f 50  |ABCDEFGHIJKLMNOP|
+00000010  51 52 53 54 55 56 57 58  59 5a 41 42 43 44 45 46  |QRSTUVWXYZABCDEF|
+00000020  47 48 49 4a 4b 4c 4d 4e  4f 50 51 52 53 54 55 56  |GHIJKLMNOPQRSTUV|
+00000030  57 58 59 5a 41 42 43 44  45 46 47 48 49 4a 4b 4c  |WXYZABCDEFGHIJKL|
+
+> rebuild
+[RAID 1 REBUILD] Disk 2 replaced: 200 blocks copied from Disk 1 [OK]
+
+> raid_status /f.txt
+Active array: RAID 1 (2 physical disks, 4 KB blocks) | capacity: 200 blocks (800 KB)
+Disk 1: OK | Disk 2: OK
+
+[I/O - DISK DISTRIBUTION OF '/f.txt']
+Stripe 001:
+  Disk 1: [block 001: FILE_INODE file '/f.txt']
+  Disk 2: [block 001: FILE_INODE file '/f.txt'] (mirror)
+Stripe 002:
+  Disk 1: [block 002: DATA '/f.txt' (block 1 - 4096 bytes used)]
+  Disk 2: [block 002: DATA '/f.txt' (block 1 - 4096 bytes used)] (mirror)
+Stripe 003:
+  Disk 1: [block 003: DATA '/f.txt' (block 2 - 4096 bytes used)]
+  Disk 2: [block 003: DATA '/f.txt' (block 2 - 4096 bytes used)] (mirror)
+
