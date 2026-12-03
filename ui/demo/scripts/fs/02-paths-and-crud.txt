@@ -1,0 +1,33 @@
+# Paths and CRUD: absolute and relative paths, create, read, write, move and remove.
+#
+# Navigates with absolute paths, '.' and '..', then runs the whole life
+# cycle of a file: create, read, append, truncate, resize, rename, move
+# and remove, including the errors the file system reports (a missing
+# file and a non-empty directory removed without -r).
+mkdir /home
+mkdir /home/ana
+cd /home/ana
+pwd
+create notes.txt "shopping list"
+cd ..
+pwd
+cd ./ana/../ana
+pwd
+cd /
+read_file home/ana/notes.txt
+mkdir /docs
+create /docs/a.txt "hello"
+write_file /docs/a.txt " world"
+read_file /docs/a.txt
+write_file /docs/a.txt "new content" --truncate
+read_file /docs/a.txt
+update /docs/a.txt --size 6KB
+ls /docs
+mv /docs/a.txt /docs/b.txt
+mkdir /archive
+mv /docs/b.txt /archive
+tree
+read_file /missing.txt
+rm /archive
+rm -r /archive
+tree

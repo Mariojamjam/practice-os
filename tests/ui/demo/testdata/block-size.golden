@@ -1,0 +1,23 @@
+=== block-size: Block size: internal fragmentation with 512-byte blocks. [preset stage1 --block-size 512B --blocks 128] ===
+
+> create /a.txt --size 1000
+> fs_status --details
+Block size: 512 B | Total blocks: 128 (64 KB)
+
+[DISK ALLOCATION MAP (indexed)]
+Block 000 [ROOT_INODE] : directory '/'
+Block 001 [FILE_INODE] : file '/a.txt'
+Block 002 [DATA]       : '/a.txt' (block 1 - 512 bytes used)
+Block 003 [DATA]       : '/a.txt' (block 2 - 488 bytes used)
+Block 004..127         : [FREE]
+
+--- FRAGMENTATION REPORT ---
+File '/a.txt'
+  Size                   : 1000 bytes (1000 B)
+  Allocated on disk      : 1024 bytes (2 blocks of 512 B)
+  Internal fragmentation : 24 bytes (4.7% waste in block 003)
+Total internal fragmentation : 24 bytes
+External fragmentation       : 0 bytes
+Metadata overhead            : 2 blocks (1 KB)
+Compaction needed            : NO (indexed allocation: files need not be contiguous)
+

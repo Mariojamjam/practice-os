@@ -1,0 +1,63 @@
+=== paths-and-crud: Paths and CRUD: absolute and relative paths, create, read, write, move and remove. [preset stage1] ===
+
+> mkdir /home
+> mkdir /home/ana
+> cd /home/ana
+> pwd
+/home/ana
+
+> create notes.txt "shopping list"
+> cd ..
+> pwd
+/home
+
+> cd ./ana/../ana
+> pwd
+/home/ana
+
+> cd /
+> read_file home/ana/notes.txt
+shopping list
+
+> mkdir /docs
+> create /docs/a.txt "hello"
+> write_file /docs/a.txt " world"
+> read_file /docs/a.txt
+hello world
+
+> write_file /docs/a.txt "new content" --truncate
+> read_file /docs/a.txt
+new content
+
+> update /docs/a.txt --size 6KB
+> ls /docs
+a.txt (6 KB) [FILE]
+
+> mv /docs/a.txt /docs/b.txt
+> mkdir /archive
+> mv /docs/b.txt /archive
+> tree
+[FILE SYSTEM TREE]
+/
+├── home/ [DIR]
+│   └── ana/ [DIR]
+│       └── notes.txt (13 B) [FILE]
+├── docs/ [DIR]
+└── archive/ [DIR]
+    └── b.txt (6 KB) [FILE]
+
+> read_file /missing.txt
+error: /missing.txt: no such file or directory
+
+> rm /archive
+error: /archive: directory not empty
+
+> rm -r /archive
+> tree
+[FILE SYSTEM TREE]
+/
+├── home/ [DIR]
+│   └── ana/ [DIR]
+│       └── notes.txt (13 B) [FILE]
+└── docs/ [DIR]
+
