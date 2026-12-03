@@ -1,0 +1,20 @@
+# preset: stage3
+# Metadata tampering and the audit log.
+#
+# Overwrites block 01, the directory block of /etc (which lists passwd and
+# shadow), straight on the device. The antivirus compares every tracked
+# block with its official hash and flags the directory. Then a regular user
+# is denied a protected file and a privileged command, and sec_status shows
+# each event in the audit log.
+useradd ana --password abc
+mkdir /system
+create /system/config.sys "PORT=8080"
+chmod 700 /system/config.sys
+fs_status --details
+corrupt_block 1
+antivirus_scan /
+login --user ana --password abc
+read_file /system/config.sys
+compact
+login --user root --password root
+sec_status

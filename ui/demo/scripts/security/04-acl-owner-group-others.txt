@@ -1,0 +1,24 @@
+# preset: stage3
+# rwx permissions for owner, group and others.
+#
+# A file owned by root with group devs and mode 640: carlos (in devs) may
+# read but not write, ana (other) may do neither. Mode 660 then grants the
+# group write access.
+groupadd devs
+useradd carlos --group devs --password c1
+useradd ana --password a1
+mkdir /proj
+chmod 755 /proj
+create /proj/plan.txt "version 1"
+chown root:devs /proj/plan.txt
+chmod 640 /proj/plan.txt
+login --user carlos --password c1
+read_file /proj/plan.txt
+write_file /proj/plan.txt " edited"
+login --user ana --password a1
+read_file /proj/plan.txt
+login --user root --password root
+chmod 660 /proj/plan.txt
+login --user carlos --password c1
+write_file /proj/plan.txt " edited"
+read_file /proj/plan.txt
