@@ -1,3 +1,5 @@
+=== auth-and-acl: Authentication and Access Control List (ACL) verification. [preset stage3] ===
+
 > mkdir /system
 > create /system/config.sys "PORT=8080\nDEBUG=false\nSECRET=sys_kernel_key"
 > chmod 750 /system/config.sys

@@ -1,3 +1,5 @@
+=== fs-io-trace: File-system operations issuing disk requests on one HDD. [preset stage1] ===
+
 > io_trace on
 I/O trace on: each command shows its requests and their scheduling.
 

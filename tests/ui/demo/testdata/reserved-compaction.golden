@@ -1,3 +1,5 @@
+=== reserved-compaction: Reserved contiguous area: external fragmentation and memory compaction. [preset stage4] ===
+
 > create_process --name "Kernel_DiskDriver" --size 512KB --type critical
 - Allocated contiguously in the reserved area: [1.0 MB to 1.5 MB] (512 KB)
 

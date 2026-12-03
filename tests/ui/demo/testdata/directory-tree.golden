@@ -1,3 +1,5 @@
+=== directory-tree: Directory tree: creating directories and a file, then displaying them. [preset stage1] ===
+
 > mkdir /system
 > mkdir /system/logs
 > create /system/logs/app.log --size 10KB

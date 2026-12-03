@@ -1,3 +1,5 @@
+=== encryption-and-antivirus: Data encryption at rest and simulated antivirus integrity scan. [preset stage3] ===
+
 > mkdir /home
 > mkdir /home/carlos
 > create /home/carlos/secret.txt "my confidential secret at rest"

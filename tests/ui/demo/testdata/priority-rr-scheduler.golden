@@ -1,3 +1,5 @@
+=== priority-rr-scheduler: Combined Priority + Round-Robin scheduler with I/O syscall blocking and metrics. [preset stage5] ===
+
 > create_process --name "App_Web" --burst 8ms --priority 1 --syscall "read_disk at 3ms (duration: 4ms)"
 [PROCESS CREATED] PID: 101 | Name: App_Web | Priority: 1 (high)
 Memory        : paged virtual memory (page table created: 8 pages)

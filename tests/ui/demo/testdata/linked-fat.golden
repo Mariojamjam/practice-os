@@ -1,3 +1,5 @@
+=== linked-fat: Linked allocation: a file's blocks chained through the FAT. [preset stage1] ===
+
 > set_alloc linked
 Allocation strategy is now linked; the disk was formatted.
 

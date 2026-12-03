@@ -1,3 +1,5 @@
+=== indexed-allocation: Indexed allocation: the block map and fragmentation analysis. [preset stage1] ===
+
 > mkdir /system
 > mkdir /system/logs
 > create /system/logs/app.log --size 10KB

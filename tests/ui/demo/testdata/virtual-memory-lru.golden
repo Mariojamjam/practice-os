@@ -1,3 +1,5 @@
+=== virtual-memory-lru: Virtual memory paging: internal fragmentation, address translation, and LRU swap. [preset stage4] ===
+
 > create_process --name "Text_Editor" --size 12KB --type normal
 [NORMAL PROCESS CREATION - VIRTUAL MEMORY]
 Process        : Text_Editor (PID 101)
