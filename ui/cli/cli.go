@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/Mariojamjam/practice-os/core/config"
 	"github.com/Mariojamjam/practice-os/core/image"
@@ -22,13 +23,94 @@ import (
 	"github.com/Mariojamjam/practice-os/ui/tui"
 )
 
-// flags are the global flags; each one overrides the config only when set.
+// flags are the global flags; each setting overrides the config only when
+// set.
 type flags struct {
-	config, preset, image, blockSize, alloc, device, sched, dynamicSize, pageAlg, animation string
-	blocks, disks, head                                                                     int
-	seed, quantum                                                                           int64
-	ascii                                                                                   bool
-	commands                                                                                string
+	settings
+	config, preset, image, commands string
+}
+
+// settings are the flags that refine a configuration. Demos reuse them for
+// their "# flags:" comment.
+type settings struct {
+	blockSize, alloc, device, sched, dynamicSize, pageAlg, animation string
+	blocks, disks, raidLevel, head                                   int
+	seed, quantum                                                    int64
+	ascii                                                            bool
+}
+
+// register defines the setting flags on set.
+func (s *settings) register(set *pflag.FlagSet) {
+	set.StringVar(&s.blockSize, "block-size", "", "disk block size, e.g. 4KB")
+	set.IntVar(&s.blocks, "blocks", 0, "blocks per disk")
+	set.StringVar(&s.alloc, "alloc", "", "allocation strategy: contiguous, linked or indexed")
+	set.StringVar(&s.device, "device", "", "storage device: hdd, ssd or raid")
+	set.IntVar(&s.disks, "disks", 0, "number of disks in the RAID array")
+	set.IntVar(&s.raidLevel, "raid-level", 0, "RAID level: 0, 1, 4 or 5")
+	set.StringVar(&s.sched, "sched", "", "disk-arm scheduler: fcfs, sstf, scan or cscan")
+	set.IntVar(&s.head, "head", 0, "initial head track")
+	set.StringVar(&s.dynamicSize, "dynamic-size", "", "dynamic virtual memory size, e.g. 16KB or 256KB")
+	set.StringVar(&s.pageAlg, "page-alg", "", "page replacement algorithm: lru, second_chance or fifo")
+	set.Int64Var(&s.quantum, "quantum", 0, "Round-Robin quantum in milliseconds")
+	set.Int64Var(&s.seed, "seed", 0, "random seed")
+	set.BoolVar(&s.ascii, "ascii", false, "draw with plain ASCII characters")
+	set.StringVar(&s.animation, "animation", "", "TUI animation speed: off, slow, normal or fast")
+}
+
+// overrides returns the settings whose flag changed reports as set.
+func (s *settings) overrides(changed func(string) bool) (config.Overrides, error) {
+	var o config.Overrides
+	if changed("block-size") {
+		size, err := config.ParseSize(s.blockSize)
+		if err != nil {
+			return o, err
+		}
+		o.BlockSize = &size
+	}
+	if changed("blocks") {
+		o.Blocks = &s.blocks
+	}
+	if changed("alloc") {
+		o.Alloc = &s.alloc
+	}
+	if changed("device") {
+		o.Device = &s.device
+	}
+	if changed("disks") {
+		o.Disks = &s.disks
+	}
+	if changed("raid-level") {
+		o.RAIDLevel = &s.raidLevel
+	}
+	if changed("sched") {
+		o.Scheduler = &s.sched
+	}
+	if changed("head") {
+		o.Head = &s.head
+	}
+	if changed("dynamic-size") {
+		size, err := config.ParseSize(s.dynamicSize)
+		if err != nil {
+			return o, err
+		}
+		o.DynamicSize = &size
+	}
+	if changed("page-alg") {
+		o.PageAlg = &s.pageAlg
+	}
+	if changed("quantum") {
+		o.QuantumMs = &s.quantum
+	}
+	if changed("seed") {
+		o.Seed = &s.seed
+	}
+	if changed("ascii") {
+		o.ASCII = &s.ascii
+	}
+	if changed("animation") {
+		o.Animation = &s.animation
+	}
+	return o, nil
 }
 
 // NewRootCmd returns the practice-os root command.
@@ -69,19 +151,7 @@ func NewRootCmd() *cobra.Command {
 	pf.StringVar(&f.config, "config", "", "config file (default: ./"+config.FileName+" if present)")
 	pf.StringVar(&f.preset, "preset", "", "preset: "+strings.Join(config.Presets(), ", "))
 	pf.StringVar(&f.image, "image", "", "state image: loaded at start if it exists, saved when the session ends")
-	pf.StringVar(&f.blockSize, "block-size", "", "disk block size, e.g. 4KB")
-	pf.IntVar(&f.blocks, "blocks", 0, "blocks per disk")
-	pf.StringVar(&f.alloc, "alloc", "", "allocation strategy: contiguous, linked or indexed")
-	pf.StringVar(&f.device, "device", "", "storage device: hdd, ssd or raid")
-	pf.IntVar(&f.disks, "disks", 0, "number of disks in the RAID array")
-	pf.StringVar(&f.sched, "sched", "", "disk-arm scheduler: fcfs, sstf, scan or cscan")
-	pf.IntVar(&f.head, "head", 0, "initial head track")
-	pf.StringVar(&f.dynamicSize, "dynamic-size", "", "dynamic virtual memory size, e.g. 16KB or 256KB")
-	pf.StringVar(&f.pageAlg, "page-alg", "", "page replacement algorithm: lru, second_chance or fifo")
-	pf.Int64Var(&f.quantum, "quantum", 0, "Round-Robin quantum in milliseconds")
-	pf.Int64Var(&f.seed, "seed", 0, "random seed")
-	pf.BoolVar(&f.ascii, "ascii", false, "draw with plain ASCII characters")
-	pf.StringVar(&f.animation, "animation", "", "TUI animation speed: off, slow, normal or fast")
+	f.register(pf)
 
 	root.AddCommand(newShellCmd(f), newRunCmd(f), newDemoCmd(f))
 	return root
@@ -141,57 +211,12 @@ func openKernel(cmd *cobra.Command, f *flags) (*kernel.Kernel, error) {
 }
 
 func loadConfig(cmd *cobra.Command, f *flags) (config.Config, error) {
-	changed := cmd.Flags().Changed
-	var o config.Overrides
-	if changed("preset") {
+	o, err := f.overrides(cmd.Flags().Changed)
+	if err != nil {
+		return config.Config{}, err
+	}
+	if cmd.Flags().Changed("preset") {
 		o.Preset = &f.preset
-	}
-	if changed("block-size") {
-		size, err := config.ParseSize(f.blockSize)
-		if err != nil {
-			return config.Config{}, err
-		}
-		o.BlockSize = &size
-	}
-	if changed("blocks") {
-		o.Blocks = &f.blocks
-	}
-	if changed("alloc") {
-		o.Alloc = &f.alloc
-	}
-	if changed("device") {
-		o.Device = &f.device
-	}
-	if changed("disks") {
-		o.Disks = &f.disks
-	}
-	if changed("sched") {
-		o.Scheduler = &f.sched
-	}
-	if changed("head") {
-		o.Head = &f.head
-	}
-	if changed("dynamic-size") {
-		size, err := config.ParseSize(f.dynamicSize)
-		if err != nil {
-			return config.Config{}, err
-		}
-		o.DynamicSize = &size
-	}
-	if changed("page-alg") {
-		o.PageAlg = &f.pageAlg
-	}
-	if changed("quantum") {
-		o.QuantumMs = &f.quantum
-	}
-	if changed("seed") {
-		o.Seed = &f.seed
-	}
-	if changed("ascii") {
-		o.ASCII = &f.ascii
-	}
-	if changed("animation") {
-		o.Animation = &f.animation
 	}
 	return config.Load(config.Options{Path: f.config, Overrides: o})
 }
