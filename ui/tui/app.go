@@ -145,7 +145,16 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "pgdown":
 			a.log.PageDown()
 			return a, nil
+		case "shift+up":
+			a.log.ScrollUp(1)
+			return a, nil
+		case "shift+down":
+			a.log.ScrollDown(1)
+			return a, nil
 		}
+	case tea.MouseWheelMsg:
+		a.log, _ = a.log.Update(msg)
+		return a, nil
 	}
 	var cmd tea.Cmd
 	a.input, cmd = a.input.Update(msg)
