@@ -1,0 +1,13 @@
+# preset: stage5
+# Deadlock: two processes each holding the mutex the other needs.
+#
+# A holds disk and waits for net; B holds net and waits for disk. Neither
+# can proceed, which mutex_status and the scheduler both report.
+create_process --name A --burst 4ms
+create_process --name B --burst 4ms
+mutex_lock --process A --thread T1 --mutex disk
+mutex_lock --process B --thread T1 --mutex net
+mutex_lock --process A --thread T1 --mutex net
+mutex_lock --process B --thread T1 --mutex disk
+mutex_status
+schedule

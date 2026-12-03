@@ -1,0 +1,18 @@
+# preset: stage5
+# Scheduling policies compared: Round-Robin, Priority and Priority + Round-Robin.
+#
+# The same three bursts (8, 5 and 4 ms) are scheduled under each policy.
+# A schedule consumes its processes, so each run creates fresh ones with a
+# suffix naming the policy; compare the waiting and turnaround metrics.
+create_process --name "Web_RR" --burst 8ms --priority 1
+create_process --name "Render_RR" --burst 5ms --priority 2
+create_process --name "API_RR" --burst 4ms --priority 1
+schedule --algorithm RR --quantum 2ms
+create_process --name "Web_P" --burst 8ms --priority 1
+create_process --name "Render_P" --burst 5ms --priority 2
+create_process --name "API_P" --burst 4ms --priority 1
+schedule --algorithm Priority
+create_process --name "Web_PRR" --burst 8ms --priority 1
+create_process --name "Render_PRR" --burst 5ms --priority 2
+create_process --name "API_PRR" --burst 4ms --priority 1
+schedule --algorithm Priority_RR --quantum 2ms
