@@ -145,6 +145,44 @@ func TestRAIDFailureIsLogged(t *testing.T) {
 	}
 }
 
+// The log scrolls with the mouse wheel and shift+arrows, for keyboards
+// without page keys.
+func TestScrollLog(t *testing.T) {
+	const welcome = "Welcome to practice-os"
+	visible := func(a *tui.App) bool { return strings.Contains(a.View().Content, welcome) }
+	scroll := func(name string, up, down tea.Msg) {
+		t.Run(name, func(t *testing.T) {
+			a, _ := newApp(t, func(*config.Config) {})
+			a.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+			for range 20 {
+				a.Exec("pwd")
+			}
+			if visible(a) {
+				t.Fatal("welcome line still visible: the log is not long enough")
+			}
+			for range 100 {
+				a.Update(up)
+			}
+			if !visible(a) {
+				t.Error("scrolling up did not reach the top of the log")
+			}
+			for range 100 {
+				a.Update(down)
+			}
+			if visible(a) {
+				t.Error("scrolling down did not leave the top of the log")
+			}
+		})
+	}
+	scroll("wheel", tea.MouseWheelMsg{Button: tea.MouseWheelUp}, tea.MouseWheelMsg{Button: tea.MouseWheelDown})
+	scroll("shift+arrows", tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModShift}, tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift})
+
+	a, _ := newApp(t, func(*config.Config) {})
+	if a.View().MouseMode != tea.MouseModeCellMotion {
+		t.Error("mouse events are not enabled")
+	}
+}
+
 func TestQuit(t *testing.T) {
 	a, _ := newApp(t, func(*config.Config) {})
 	_, cmd := a.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
