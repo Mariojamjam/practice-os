@@ -56,10 +56,13 @@ func TestFind(t *testing.T) {
 		flags                      []string
 	}{
 		{"directory-tree", "fs", "stage1", "Directory tree", nil},
+		{"block-size", "fs", "stage1", "Block size", []string{"--block-size", "512B", "--blocks", "128"}},
 		{"raid5-recovery", "io", "stage2", "RAID 5", nil},
+		{"raid4-dedicated-parity", "io", "stage2", "RAID 4", []string{"--raid-level", "4"}},
+		{"ssd-wear-leveling", "io", "stage1", "SSD", []string{"--device", "ssd"}},
 		{"auth-and-acl", "security", "stage3", "Authentication", nil},
 		{"reserved-compaction", "memory", "stage4", "Reserved contiguous", nil},
-		{"priority-rr-scheduler", "process", "stage5", "Priority + Round-Robin", nil},
+		{"deadlock", "process", "stage5", "Deadlock", nil},
 	}
 	for _, tt := range tests {
 		d, err := demo.Find(tt.name)
@@ -71,6 +74,9 @@ func TestFind(t *testing.T) {
 			!slices.Equal(d.Flags, tt.flags) || len(d.Commands()) == 0 {
 			t.Errorf("Find(%s) = %+v", tt.name, d)
 		}
+	}
+	if d, _ := demo.Find("ssd-wear-leveling"); d.Setup() != "preset stage1 --device ssd" {
+		t.Errorf("Setup() = %q", d.Setup())
 	}
 	if _, err := demo.Find("2.2"); err == nil {
 		t.Error("numbers are not demo names")

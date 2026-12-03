@@ -85,7 +85,7 @@ func TestShellReadsStdin(t *testing.T) {
 func TestDemo(t *testing.T) {
 	list, _, err := run(t, "", "demo")
 	if err != nil || !strings.Contains(list, "I/O and storage (practice-os demo io)") ||
-		!strings.Contains(list, "disk-scheduling") || !strings.Contains(list, "[preset stage2]") ||
+		!strings.Contains(list, "disk-scheduling") || !strings.Contains(list, "[preset stage1 --device ssd]") ||
 		strings.Index(list, "File system") > strings.Index(list, "Processes") {
 		t.Errorf("demo list: %q, %v", list, err)
 	}
@@ -93,12 +93,16 @@ func TestDemo(t *testing.T) {
 	if err != nil || !strings.Contains(out, "=== disk-scheduling") || !strings.Contains(out, "= 208 tracks") {
 		t.Errorf("demo disk-scheduling: %v\n%s", err, out)
 	}
+	ssd, _, err := run(t, "", "demo", "ssd-wear-leveling")
+	if err != nil || !strings.Contains(ssd, "[preset stage1 --device ssd] ===") || !strings.Contains(ssd, "[SSD WEAR") {
+		t.Errorf("demo flags not applied: %v\n%s", err, ssd)
+	}
 	block, _, err := run(t, "", "demo", "memory")
 	if err != nil || !strings.Contains(block, "=== reserved-compaction") || strings.Contains(block, "=== disk-scheduling") {
 		t.Errorf("demo memory: %v", err)
 	}
 	all, _, err := run(t, "", "demo", "all", "--ascii")
-	if err != nil || strings.Count(all, "=== ") < 13 || strings.Contains(all, "└──") {
+	if err != nil || strings.Count(all, "=== ") < 25 || strings.Contains(all, "└──") {
 		t.Errorf("demo all: %v", err)
 	}
 	if _, _, err := run(t, "", "demo", "2.1"); err == nil {
