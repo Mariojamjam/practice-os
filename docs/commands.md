@@ -76,7 +76,8 @@ Keep the state between sessions in a file:
 practice-os shell --image session.json
 ```
 
-List the built-in scenarios, then run one or all:
+List the built-in scenarios, grouped by block (`fs`, `io`, `security`,
+`memory`, `process`), then run one, a whole block, or all of them:
 
 ```
 practice-os demo
@@ -87,8 +88,15 @@ practice-os demo disk-scheduling
 ```
 
 ```
+practice-os demo security
+```
+
+```
 practice-os demo all
 ```
+
+Each scenario brings its own setup (a preset, sometimes with flags such as
+`--device ssd`), shown in the list and in its header.
 
 ## Walkthroughs
 
@@ -114,12 +122,13 @@ practice-os -c 'mkdir /notes; create /notes/todo.txt "buy disks"; write_file /no
 ### External fragmentation and compaction
 
 ```
-practice-os --alloc contiguous -c 'create /a --size 8KB; create /b --size 12KB; create /c --size 8KB; rm /b; create /big --size 20KB; fs_status --details; compact; create /big --size 20KB; fs_status'
+practice-os --alloc contiguous -c 'create /a --size 8KB; create /b --size 12KB; create /c --size 8KB; create /d --size 20KB; rm /b; create /big --size 20KB; fs_status --details; compact; create /big --size 20KB; fs_status'
 ```
 
-The first `create /big` fails: there is enough free space, but not in one
-run. `compact` packs the files together and the second one succeeds. The
-run ends with `Error: 1 of 9 commands failed`, as intended.
+Removing `/b` leaves two free runs of 3 blocks. The first `create /big`
+(5 blocks) fails: there is enough free space, but not in one run.
+`compact` packs the files together and the second one succeeds. The run
+ends with `Error: 1 of 10 commands failed`, as intended.
 
 ### Linked allocation (FAT)
 
@@ -128,7 +137,7 @@ practice-os --alloc linked -c 'create /report.txt --size 6KB; create /notes.txt 
 ```
 
 `report.txt` grows past `notes.txt`: the map shows its FAT chain jumping
-over it (`next: 04`, `next: 06`).
+over it (`next: 03`, `next: 05`, `next: 06`, skipping block 04).
 
 ### Disk-arm scheduling
 
@@ -183,21 +192,32 @@ The second run starts from the saved state, failed disk included.
 ### Authentication and ACL verification
 
 ```
-practice-os --preset stage3 -c 'groupadd devs; useradd carlos --group devs --password 123; mkdir /sistema; create /sistema/config.sys "root_secret"; chmod 750 /sistema/config.sys; login --user carlos --password 123; read_file /sistema/config.sys'
+practice-os --preset stage3 -c 'groupadd devs; useradd carlos --group devs --password 123; mkdir /system; create /system/config.sys "root_secret"; chmod 750 /system/config.sys; login --user carlos --password 123; read_file /system/config.sys'
 ```
 
-`carlos` logs in under user mode (`MODO_USUARIO`). Reading `/sistema/config.sys`
-(mode `750`, owned by `root:admin`) is blocked by the ACL security check.
+`carlos` logs in under user mode (`USER_MODE`). Reading `/system/config.sys`
+(mode `750`, owned by `root:admin`) is blocked by the ACL security check:
+`carlos` is neither the owner nor in group `admin`, and the "others" bits
+grant nothing. The run ends with `Error: 1 of 7 commands failed`.
+
+Accounts live in the simulated disk: `useradd` writes `/etc/passwd`,
+`/etc/group` and `/etc/shadow` (salted SHA-256 hashes, readable by root
+only). `logout` leaves the unprivileged `guest` session; log back in as
+`root` with `login --user root --password root`.
 
 ### Encryption at rest and antivirus scan
 
 ```
-practice-os --preset stage3 -c 'useradd carlos --password 123; mkdir /home; mkdir /home/carlos; create /home/carlos/segredo.txt "meus segredos"; encrypt_file /home/carlos/segredo.txt --key "MinhaChave123"; mkdir /sistema; mkdir /sistema/logs; create /sistema/logs/app.log "sistema ok"; corrupt_block 6 "BAD DATA"; antivirus_scan /'
+practice-os --preset stage3 -c 'mkdir /home; mkdir /home/carlos; create /home/carlos/secret.txt "my secrets"; encrypt_file /home/carlos/secret.txt --key "MyKey123"; decrypt_file /home/carlos/secret.txt --key "wrong"; mkdir /system; mkdir /system/logs; create /system/logs/app.log "system ok"; create /system/logs/drop.bin "payload PRACTICE-OS-SIM:TROJAN:OPEN-BACKDOOR"; corrupt_file /system/logs/app.log; antivirus_scan /'
 ```
 
-The file is encrypted with AES-256-CTR and written to physical blocks.
-`antivirus_scan` verifies block integrity hashes against official writes,
-reporting the encrypted file as intact and alerting on unauthorized block tampering.
+The file is encrypted with AES-256-CTR under a fresh IV and authenticated
+with HMAC-SHA256. Decrypting with the wrong key fails and leaves the file
+as it was (the run ends with `Error: 1 of 11 commands failed`).
+`corrupt_file` writes straight to the device, bypassing the integrity
+record; `antivirus_scan` compares every block of each file, directory and
+inode with its official hash, so it reports `app.log` as tampered, the
+encrypted file as intact, and `drop.bin` by its signature name.
 
 ### Reserved memory, fragmentation and compaction
 
@@ -213,12 +233,15 @@ process down and restores a single contiguous free block.
 ### Virtual memory paging, internal fragmentation and LRU
 
 ```
-practice-os --preset stage4 -c 'create_process --name "Editor_Texto" --size 12KB --type normal; execute_step --process Editor_Texto --instruction "LOAD_DATA Página 0"; execute_step --process Editor_Texto --instruction "LOAD_DATA Página 1"; execute_step --process Editor_Texto --instruction "LOAD_DATA Página 2"; create_process --name "App_Navegador" --size 10KB --type normal; execute_step --process App_Navegador --instruction "LOAD_DATA Página 1"; translate_address --process App_Navegador --page 1; execute_step --process App_Navegador --instruction "LOAD_DATA Página 2"; memory_status --virtual'
+practice-os --preset stage4 -c 'create_process --name "Text_Editor" --size 12KB --type normal; execute_step --process Text_Editor --instruction "LOAD_DATA page 0"; execute_step --process Text_Editor --instruction "LOAD_DATA page 1"; execute_step --process Text_Editor --instruction "LOAD_DATA page 2"; create_process --name "App_Browser" --size 10KB --type normal; execute_step --process App_Browser --instruction "LOAD_DATA page 1"; translate_address --process App_Browser --page 1; execute_step --process App_Browser --instruction "LOAD_DATA page 2"; memory_status --virtual'
 ```
 
-`App_Navegador` calculates 3 logical pages on demand with 2048 bytes of
+`App_Browser` calculates 3 logical pages on demand with 2048 bytes of
 internal fragmentation in its last page. When RAM fills up, accessing
-page 2 triggers a page fault and LRU swaps the oldest unused page out to disk.
+page 2 triggers a page fault and LRU evicts the least recently used page.
+With `STORE_DATA page 0` instead of `LOAD_DATA page 0`, that page is dirty
+and is written to a slot of the swap device; a clean page is dropped
+without writing, since its bytes are already on disk.
 
 ### Process paging, embedded syscalls and mutex contention
 
@@ -228,8 +251,10 @@ practice-os --preset stage5 -c 'create_process --name "App_Web" --burst 8ms --pr
 
 `run_simulation` issues dynamic page accesses against virtual memory, triggers
 an LRU replacement when dynamic RAM fills up, and blocks the process
-automatically when its scheduled syscall fires. Thread `T2` blocks
-automatically when trying to lock a mutex already held by `T1`.
+automatically when its scheduled syscall fires; the syscall sends a read
+request to the storage device. Thread `T2` blocks automatically when
+trying to lock a mutex already held by `T1`; the process stays `READY`
+because `T1` can still run.
 
 ### Combined Priority + Round-Robin scheduling and metrics
 
@@ -240,7 +265,20 @@ practice-os --preset stage5 -c 'create_process --name "App_Web" --burst 8ms --pr
 Runs Priority 1 processes in Round-Robin with a 2ms quantum, automatically
 blocks `App_Web` on disk I/O at executed time 3ms, unblocks it back into
 Priority 1 when I/O completes, and prints the final WT, TAT, context-switch
-and CPU utilization report.
+and CPU utilization report. Waiting time is turnaround minus CPU burst
+minus time blocked on I/O. A finished process frees its memory and
+mutexes at once.
+
+### Deadlock
+
+```
+practice-os --preset stage5 -c 'create_process --name A --burst 4ms; create_process --name B --burst 4ms; mutex_lock --process A --thread T1 --mutex disk; mutex_lock --process B --thread T1 --mutex net; mutex_lock --process A --thread T1 --mutex net; mutex_lock --process B --thread T1 --mutex disk; schedule'
+```
+
+Each process holds one mutex and waits for the other's. Once all of a
+process's threads wait, the process is `BLOCKED` and leaves the ready
+queue; with nothing left to run, `schedule` stops and reports who waits
+for what.
 
 ## Simulator command reference
 
@@ -331,26 +369,30 @@ fail_disk 2
 
 | Command | Description |
 |---|---|
-| `login --user NAME [--password PASS]` | Authenticate as user NAME |
-| `logout` | Log out to guest mode |
+| `login --user NAME --password PASS` | Authenticate as user NAME (the only built-in account is `root`, password `root`) |
+| `logout` | End the session; until the next login the session is the unprivileged `guest` |
 | `whoami` | Show current user, group, and execution mode |
 | `useradd NAME [--group GROUP] [--password PASS]` | Create a user (Kernel mode only) |
 | `groupadd NAME` | Create a user group (Kernel mode only) |
 | `chmod MODE PATH` | Change permissions (e.g. `750` or `rwxr-x---`) |
 | `chown OWNER[:GROUP] PATH` | Change file owner and group (Kernel mode only) |
-| `encrypt_file PATH --key KEY` | Encrypt file content at rest on disk with AES-256-CTR |
-| `decrypt_file PATH --key KEY` | Decrypt file content at rest on disk |
-| `antivirus_scan [PATH]` | Scan files for block tampering and malicious signatures |
-| `corrupt_block BLOCK [DATA]` | Directly tamper with a physical block |
-| `corrupt_file PATH [DATA]` | Directly tamper with a file's physical blocks |
+| `encrypt_file PATH --key KEY` | Encrypt file content at rest with AES-256-CTR and an HMAC-SHA256 tag |
+| `decrypt_file PATH --key KEY` | Decrypt it; a wrong key fails and changes nothing |
+| `antivirus_scan [PATH]` | Check the blocks under PATH (`/` by default) against their official hashes and scan file content for signatures |
+| `corrupt_block BLOCK` | Overwrite a physical block straight on the device (Kernel mode only) |
+| `corrupt_file PATH` | Flip a byte of a file's first data block straight on the device (Kernel mode only) |
 | `sec_status` | Show security subsystem status, active user and execution mode |
+
+```
+useradd carlos --password 123
+```
 
 ```
 login --user carlos --password 123
 ```
 
 ```
-encrypt_file /home/carlos/segredo.txt --key "MinhaChave123"
+encrypt_file /home/carlos/secret.txt --key "MyKey123"
 ```
 
 ```
@@ -371,11 +413,11 @@ antivirus_scan /
 | `set_page_alg ALG` | Set page replacement policy: `lru`, `second_chance` or `fifo` (Kernel mode) |
 
 ```
-create_process --name "App_Navegador" --size 10KB --type normal
+create_process --name "App_Browser" --size 10KB --type normal
 ```
 
 ```
-translate_address --process App_Navegador --page 1
+translate_address --process App_Browser --page 1
 ```
 
 ```
@@ -418,6 +460,7 @@ file (`./practice-os.yaml` or `--config FILE`).
 | `--alloc` | `contiguous`, `linked`, `indexed` |
 | `--device` | `hdd`, `ssd`, `raid` |
 | `--disks` | disks in the RAID array |
+| `--raid-level` | `0`, `1`, `4`, `5` |
 | `--sched` | `fcfs`, `sstf`, `scan`, `cscan` |
 | `--head` | initial head track |
 | `--dynamic-size` | dynamic virtual RAM size (e.g. `16KB`, `256KB`) |
@@ -436,8 +479,8 @@ practice-os --device raid --disks 4 --sched cscan --animation slow
 | Key | Action |
 |---|---|
 | `enter` | Run the command |
-| `tab` / `shift+tab` | Next / previous view (FS, I/O, RAID/SSD) |
+| `tab` / `shift+tab` | Next / previous view (FS, I/O, RAID/SSD, Security, Memory, Processes) |
 | `↑` / `↓` | Command history |
-| `pgup` / `pgdn` | Scroll the log |
+| `pgup` / `pgdn`, `shift+↑` / `shift+↓`, mouse wheel | Scroll the log |
 | `esc` | Skip the current animation |
 | `ctrl+c` | Quit |

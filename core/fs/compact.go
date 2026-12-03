@@ -40,8 +40,19 @@ func (f *FS) NodeBlocks(n Node) ([]int64, error) {
 //
 // It works with every strategy: with contiguous allocation it removes
 // external fragmentation; with linked and indexed allocation it also leaves
-// each file's blocks in sequence.
+// each file's blocks in sequence. Owners, permissions and encryption flags
+// are kept. It runs with superuser credentials.
 func (f *FS) Compact() ([]Move, error) {
+	var moves []Move
+	err := f.AsRoot(func() error {
+		var err error
+		moves, err = f.compact()
+		return err
+	})
+	return moves, err
+}
+
+func (f *FS) compact() ([]Move, error) {
 	type snap struct {
 		node   Node
 		data   []byte
@@ -106,6 +117,14 @@ func (f *FS) Compact() ([]Move, error) {
 			}
 			if err != nil {
 				return nil, fmt.Errorf("compaction: recreating %s: %w", s.node.Path, err)
+			}
+			n := s.node
+			err = f.setAttr(n.Path, func(_ string, e *entry) error {
+				e.uid, e.gid, e.mode, e.encrypted = n.UID, n.GID, n.Mode, n.Encrypted
+				return nil
+			})
+			if err != nil {
+				return nil, err
 			}
 			created[s.node.Path] = true
 		}

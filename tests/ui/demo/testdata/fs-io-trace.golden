@@ -1,3 +1,5 @@
+=== fs-io-trace: File-system operations issuing disk requests on one HDD. [preset stage1] ===
+
 > io_trace on
 I/O trace on: each command shows its requests and their scheduling.
 
@@ -20,13 +22,13 @@ Head movement  : |1-1| + |1-1| + |1-0| + |0-2| + |2-3| + |3-4| + |4-5|
 Total movement : 0 + 0 + 1 + 2 + 1 + 1 + 1 = 6 tracks
 
 > write_file /logs/app.log "New record"
-[I/O - HDD] Pending read/write requests on tracks: [R 0, R 1, R 2, R 3, R 4, R 5, R 0, R 1, R 2, W 2, W 5, R 1, W 1]
+[I/O - HDD] Pending read/write requests on tracks: [R 0, R 1, R 2, R 3, R 4, R 5, R 2, W 2, W 5, R 1, W 1]
 Current head position: track 5
 
 --- DISK SCHEDULING: SSTF (Shortest Seek Time First) ---
-Service order  : 5 -> 5 -> 5 -> 4 -> 3 -> 2 -> 2 -> 2 -> 1 -> 1 -> 1 -> 1 -> 0 -> 0
-Head movement  : |5-5| + |5-5| + |5-4| + |4-3| + |3-2| + |2-2| + |2-2| + |2-1| + |1-1| + |1-1| + |1-1| + |1-0| + |0-0|
-Total movement : 0 + 0 + 1 + 1 + 1 + 0 + 0 + 1 + 0 + 0 + 0 + 1 + 0 = 5 tracks
+Service order  : 5 -> 5 -> 5 -> 4 -> 3 -> 2 -> 2 -> 2 -> 1 -> 1 -> 1 -> 0
+Head movement  : |5-5| + |5-5| + |5-4| + |4-3| + |3-2| + |2-2| + |2-2| + |2-1| + |1-1| + |1-1| + |1-0|
+Total movement : 0 + 0 + 1 + 1 + 1 + 0 + 0 + 1 + 0 + 0 + 1 = 5 tracks
 
 > io_defer on
 I/O requests now stay queued until io_flush.

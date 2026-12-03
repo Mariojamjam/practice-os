@@ -1,3 +1,5 @@
+=== indexed-allocation: Indexed allocation: the block map and fragmentation analysis. [preset stage1] ===
+
 > mkdir /system
 > mkdir /system/logs
 > create /system/logs/app.log --size 10KB
@@ -23,4 +25,7 @@ Total internal fragmentation : 2048 bytes
 External fragmentation       : 0 bytes
 Metadata overhead            : 4 blocks (16 KB)
 Compaction needed            : NO (indexed allocation: files need not be contiguous)
+
+> create /big.bin --size 60KB
+error: /big.bin: no space left on disk
 

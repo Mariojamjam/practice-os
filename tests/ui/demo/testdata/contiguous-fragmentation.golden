@@ -1,3 +1,5 @@
+=== contiguous-fragmentation: Contiguous allocation: external fragmentation and compaction. [preset stage1] ===
+
 > set_alloc contiguous
 Allocation strategy is now contiguous; the disk was formatted.
 

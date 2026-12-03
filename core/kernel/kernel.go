@@ -8,6 +8,7 @@ import (
 
 	"github.com/Mariojamjam/practice-os/core/config"
 	"github.com/Mariojamjam/practice-os/core/fs"
+	"github.com/Mariojamjam/practice-os/core/fs/diag"
 	"github.com/Mariojamjam/practice-os/core/memory"
 	"github.com/Mariojamjam/practice-os/core/process"
 	"github.com/Mariojamjam/practice-os/core/security"
@@ -50,7 +51,8 @@ func New(cfg config.Config) (*Kernel, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := fs.New(dev, cfg.FS.Alloc)
+	sec := security.New(cfg.Seed)
+	f, err := fs.New(sec.Track(dev), cfg.FS.Alloc)
 	if err != nil {
 		return nil, err
 	}
@@ -69,16 +71,71 @@ func New(cfg config.Config) (*Kernel, error) {
 		QuantumMs:   cfg.Process.QuantumMs,
 		DefaultSize: int64(cfg.Process.DefaultSize),
 	}, cfg.Seed)
-	sec := security.New()
-	f.SetOnWrite(func(block int64, data []byte, blockSize int) {
-		sec.RegisterBlock(block, data, blockSize)
-	})
-	if rootData, err := dev.Read(f.Root()); err == nil {
-		sec.RegisterBlock(f.Root(), rootData, f.BlockSize())
+	k := &Kernel{Config: cfg, Device: dev, Defer: cfg.IO.Defer, Trace: cfg.IO.Trace, Security: sec, Memory: mem, Process: proc}
+	if err := k.Mount(f); err != nil {
+		return nil, err
 	}
-	k := &Kernel{Config: cfg, FS: f, Device: dev, Defer: cfg.IO.Defer, Trace: cfg.IO.Trace, Security: sec, Memory: mem, Process: proc}
+	proc.SetIOHandler(k.syscallIO)
 	k.Discard()
 	return k, nil
+}
+
+// Mount makes f, built on TrackedDevice, the kernel's file system: its
+// operations run with the security session's credentials and the accounts
+// are read from its /etc without simulated I/O.
+func (k *Kernel) Mount(f *fs.FS) error {
+	k.FS = f
+	k.Security.Mount(f)
+	if err := k.Inspect(k.Security.Load); err != nil {
+		return fmt.Errorf("reading the account database: %w", err)
+	}
+	return nil
+}
+
+// TrackedDevice returns Device wrapped so that writes through it update the
+// integrity record. File systems are built on it; Device itself is the raw
+// hardware that tampering writes to.
+func (k *Kernel) TrackedDevice() device.Device { return k.Security.Track(k.Device) }
+
+// Compact packs the file system's blocks (see diag.Compact) without
+// laundering tampering: blocks that differed from their official content
+// keep their official hash wherever compaction moves them, so the
+// antivirus still reports them.
+func (k *Kernel) Compact() (diag.CompactResult, error) {
+	var tampered map[int64]string
+	err := k.Inspect(func() error {
+		var err error
+		tampered, err = k.Security.Tampered()
+		return err
+	})
+	if err != nil {
+		return diag.CompactResult{}, err
+	}
+	res, err := diag.Compact(k.FS)
+	k.Security.KeepEvidence(tampered, res.Moves)
+	return res, err
+}
+
+// syscallIO turns a process's disk syscall into a request on the file
+// system's device: read_disk and disk_io read a block, write_disk rewrites
+// one with its own content. The block is chosen by PID, so runs repeat.
+// Other syscalls (network, ...) use no disk.
+func (k *Kernel) syscallIO(pid int, syscall string) (string, error) {
+	dev := k.FS.Device()
+	b := int64(pid) % dev.BlockCount()
+	switch syscall {
+	case "read_disk", "disk_io":
+		_, err := dev.Read(b)
+		return fmt.Sprintf("read of disk block %d", b), err
+	case "write_disk":
+		data, err := dev.Read(b)
+		if err == nil {
+			err = dev.Write(b, data)
+		}
+		return fmt.Sprintf("write of disk block %d", b), err
+	default:
+		return "", nil
+	}
 }
 
 // Flush serves every queued I/O request and reports how.
@@ -104,16 +161,20 @@ func (k *Kernel) Discard() {
 	}
 }
 
-// Inspect runs fn with I/O recording muted, so interfaces can read the
-// file system (to draw a tree or a block map) without queueing simulated
-// requests, moving heads or raising RAID events. Data reads still work,
-// including reconstruction from a failed RAID disk.
+// Inspect runs fn with I/O recording muted and superuser credentials, so
+// interfaces can read the whole file system (to draw a tree or a block
+// map) without queueing simulated requests, moving heads or raising RAID
+// events. Data reads still work, including reconstruction from a failed
+// RAID disk.
 func (k *Kernel) Inspect(fn func() error) error {
 	if m, ok := k.Device.(blockio.Muter); ok {
 		m.SetMuted(true)
 		defer m.SetMuted(false)
 	}
-	return fn()
+	if k.FS == nil {
+		return fn()
+	}
+	return k.FS.AsRoot(fn)
 }
 
 // RAID returns the disk array, if the device is one.

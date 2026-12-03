@@ -4,22 +4,19 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
-	"github.com/Mariojamjam/practice-os/core/config"
-	"github.com/Mariojamjam/practice-os/core/kernel"
+	"github.com/Mariojamjam/practice-os/ui/cli"
 	"github.com/Mariojamjam/practice-os/ui/demo"
-	"github.com/Mariojamjam/practice-os/ui/render"
-	"github.com/Mariojamjam/practice-os/ui/script"
-	"github.com/Mariojamjam/practice-os/ui/shell"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files with the current output")
 
-// TestGolden runs every embedded scenario with its preset and compares the
-// transcript with testdata/NAME.golden. Regenerate with:
-// go test ./tests/ui/demo -update
+// TestGolden runs every embedded scenario through "practice-os demo NAME",
+// so its preset and flags apply, and compares the transcript with
+// testdata/NAME.golden. Regenerate with: go test ./tests/ui/demo -update
 func TestGolden(t *testing.T) {
 	demos := demo.All()
 	if len(demos) == 0 {
@@ -27,16 +24,12 @@ func TestGolden(t *testing.T) {
 	}
 	for _, d := range demos {
 		t.Run(d.Name, func(t *testing.T) {
-			cfg, err := config.Load(config.Options{Dir: t.TempDir(), Overrides: config.Overrides{Preset: &d.Preset}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			k, err := kernel.New(cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
+			cmd := cli.NewRootCmd()
 			var out strings.Builder
-			if _, err := script.Run(shell.New(k), d.Commands(), &out, render.Options{}); err != nil {
+			cmd.SetArgs([]string{"demo", d.Name})
+			cmd.SetOut(&out)
+			cmd.SetErr(&out)
+			if err := cmd.Execute(); err != nil {
 				t.Fatal(err)
 			}
 			golden := filepath.Join("testdata", d.Name+".golden")
@@ -58,42 +51,80 @@ func TestGolden(t *testing.T) {
 }
 
 func TestFind(t *testing.T) {
-	d, err := demo.Find("indexed-allocation")
-	if err != nil || d.Preset != "stage1" || !strings.Contains(d.Title, "ndexed allocation") {
-		t.Errorf("Find(indexed-allocation) = %+v, %v", d, err)
+	tests := []struct {
+		name, block, preset, title string
+		flags                      []string
+	}{
+		{"directory-tree", "fs", "stage1", "Directory tree", nil},
+		{"block-size", "fs", "stage1", "Block size", []string{"--block-size", "512B", "--blocks", "128"}},
+		{"raid5-recovery", "io", "stage2", "RAID 5", nil},
+		{"raid4-dedicated-parity", "io", "stage2", "RAID 4", []string{"--raid-level", "4"}},
+		{"ssd-wear-leveling", "io", "stage1", "SSD", []string{"--device", "ssd"}},
+		{"auth-and-acl", "security", "stage3", "Authentication", nil},
+		{"reserved-compaction", "memory", "stage4", "Reserved contiguous", nil},
+		{"deadlock", "process", "stage5", "Deadlock", nil},
 	}
-	d, err = demo.Find("raid5-recovery")
-	if err != nil || d.Preset != "stage2" || !strings.Contains(d.Title, "RAID 5") || len(d.Commands()) == 0 {
-		t.Errorf("Find(raid5-recovery) = %+v, %v", d, err)
+	for _, tt := range tests {
+		d, err := demo.Find(tt.name)
+		if err != nil {
+			t.Errorf("Find(%s): %v", tt.name, err)
+			continue
+		}
+		if d.Block != tt.block || d.Preset != tt.preset || !strings.Contains(d.Title, tt.title) ||
+			!slices.Equal(d.Flags, tt.flags) || len(d.Commands()) == 0 {
+			t.Errorf("Find(%s) = %+v", tt.name, d)
+		}
 	}
-	d, err = demo.Find("auth-and-acl")
-	if err != nil || d.Preset != "stage3" || !strings.Contains(d.Title, "Authentication") {
-		t.Errorf("Find(auth-and-acl) = %+v, %v", d, err)
-	}
-	d, err = demo.Find("encryption-and-antivirus")
-	if err != nil || d.Preset != "stage3" || !strings.Contains(d.Title, "encryption") {
-		t.Errorf("Find(encryption-and-antivirus) = %+v, %v", d, err)
-	}
-	d, err = demo.Find("reserved-compaction")
-	if err != nil || d.Preset != "stage4" || !strings.Contains(d.Title, "Reserved contiguous") {
-		t.Errorf("Find(reserved-compaction) = %+v, %v", d, err)
-	}
-	d, err = demo.Find("virtual-memory-lru")
-	if err != nil || d.Preset != "stage4" || !strings.Contains(d.Title, "Virtual memory") {
-		t.Errorf("Find(virtual-memory-lru) = %+v, %v", d, err)
-	}
-	d, err = demo.Find("process-paging-mutex")
-	if err != nil || d.Preset != "stage5" || !strings.Contains(d.Title, "Process creation") {
-		t.Errorf("Find(process-paging-mutex) = %+v, %v", d, err)
-	}
-	d, err = demo.Find("priority-rr-scheduler")
-	if err != nil || d.Preset != "stage5" || !strings.Contains(d.Title, "Priority + Round-Robin") {
-		t.Errorf("Find(priority-rr-scheduler) = %+v, %v", d, err)
+	if d, _ := demo.Find("ssd-wear-leveling"); d.Setup() != "preset stage1 --device ssd" {
+		t.Errorf("Setup() = %q", d.Setup())
 	}
 	if _, err := demo.Find("2.2"); err == nil {
 		t.Error("numbers are not demo names")
 	}
 	if _, err := demo.Find("nope"); err == nil || !strings.Contains(err.Error(), "directory-tree") {
 		t.Errorf("unknown demo: %v", err)
+	}
+}
+
+func TestSelect(t *testing.T) {
+	fs, err := demo.Select("fs")
+	if err != nil || len(fs) == 0 || fs[0].Name != "directory-tree" {
+		t.Fatalf("Select(fs) = %v, %v", fs, err)
+	}
+	for _, d := range fs {
+		if d.Block != "fs" {
+			t.Errorf("Select(fs) returned %s from block %s", d.Name, d.Block)
+		}
+	}
+	all, err := demo.Select("all")
+	if err != nil || len(all) != len(demo.All()) {
+		t.Fatalf("Select(all) = %d demos, %v", len(all), err)
+	}
+	// All runs block by block, in the order of demo.Blocks, and names are
+	// unique so each one can be selected on its own.
+	var order []string
+	seen := map[string]bool{}
+	for _, d := range all {
+		if seen[d.Name] {
+			t.Errorf("duplicate demo name %s", d.Name)
+		}
+		seen[d.Name] = true
+		if len(order) == 0 || order[len(order)-1] != d.Block {
+			order = append(order, d.Block)
+		}
+	}
+	var want []string
+	for _, b := range demo.Blocks {
+		want = append(want, b.Key)
+	}
+	if !slices.Equal(order, want) {
+		t.Errorf("block order = %v, want %v", order, want)
+	}
+	one, err := demo.Select("raid5-recovery")
+	if err != nil || len(one) != 1 || one[0].Name != "raid5-recovery" {
+		t.Errorf("Select(raid5-recovery) = %v, %v", one, err)
+	}
+	if _, err := demo.Select("nope"); err == nil || !strings.Contains(err.Error(), "security") {
+		t.Errorf("unknown selection: %v", err)
 	}
 }

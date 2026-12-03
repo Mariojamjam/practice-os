@@ -1,0 +1,91 @@
+=== metadata-tampering-and-audit: Metadata tampering and the audit log. [preset stage3] ===
+
+> useradd ana --password abc
+User 'ana' created (UID: 1000, group: 'users').
+
+> mkdir /system
+> create /system/config.sys "PORT=8080"
+> chmod 700 /system/config.sys
+> fs_status --details
+Block size: 4 KB | Total blocks: 64 (256 KB)
+
+[DISK ALLOCATION MAP (indexed)]
+Block 00 [ROOT_INODE] : directory '/'
+Block 01 [DIR_INODE]  : directory '/etc'
+Block 02 [FILE_INODE] : file '/etc/passwd'
+Block 03 [DATA]       : '/etc/passwd' (block 1 - 23 bytes used)
+Block 04 [FILE_INODE] : file '/etc/group'
+Block 05 [DATA]       : '/etc/group' (block 1 - 19 bytes used)
+Block 06 [FILE_INODE] : file '/etc/shadow'
+Block 07 [DATA]       : '/etc/shadow' (block 1 - 161 bytes used)
+Block 08 [DIR_INODE]  : directory '/system'
+Block 09 [FILE_INODE] : file '/system/config.sys'
+Block 10 [DATA]       : '/system/config.sys' (block 1 - 9 bytes used)
+Block 11..63          : [FREE]
+
+--- FRAGMENTATION REPORT ---
+File '/etc/passwd'
+  Size                   : 23 bytes (23 B)
+  Allocated on disk      : 4096 bytes (1 block of 4 KB)
+  Internal fragmentation : 4073 bytes (99.4% waste in block 03)
+File '/etc/group'
+  Size                   : 19 bytes (19 B)
+  Allocated on disk      : 4096 bytes (1 block of 4 KB)
+  Internal fragmentation : 4077 bytes (99.5% waste in block 05)
+File '/etc/shadow'
+  Size                   : 161 bytes (161 B)
+  Allocated on disk      : 4096 bytes (1 block of 4 KB)
+  Internal fragmentation : 3935 bytes (96.1% waste in block 07)
+File '/system/config.sys'
+  Size                   : 9 bytes (9 B)
+  Allocated on disk      : 4096 bytes (1 block of 4 KB)
+  Internal fragmentation : 4087 bytes (99.8% waste in block 10)
+Total internal fragmentation : 16172 bytes
+External fragmentation       : 0 bytes
+Metadata overhead            : 7 blocks (28 KB)
+Compaction needed            : NO (indexed allocation: files need not be contiguous)
+
+> corrupt_block 1
+Physical block 1 overwritten directly.
+
+> antivirus_scan /
+[SECURITY - INTEGRITY SCAN]
+Scanning 1 files for malicious signatures and corrupted hashes...
+- /etc                      : [ALERT] Block hash differs from the official record!
+  Result: Possible unauthorized direct modification of the disk block.
+- /system/config.sys        : [OK - intact]
+
+> login --user ana --password abc
+Authenticated. User: 'ana' | Group: 'users' | Mode: USER_MODE
+
+> read_file /system/config.sys
+[SECURITY - ACL CHECK]
+Object      : /system/config.sys
+Owner       : root (group: admin)
+Permissions : rwx------ (700)
+Requested   : READ by 'ana' (group: users)
+
+[DENIED]: user 'ana' has no read permission on '/system/config.sys'.
+Unauthorized attempt recorded in the system log.
+
+> compact
+[DENIED]: operation 'compact' is privileged and needs kernel mode (root). Current mode: USER_MODE
+Unauthorized attempt recorded in the system log.
+
+> login --user root --password root
+Authenticated. User: 'root' | Group: 'admin' | Mode: KERNEL_MODE
+
+> sec_status
+[SECURITY STATUS]
+Active user: 'root' | Group: 'admin' | Mode: KERNEL_MODE
+Users (2): root (UID 0, admin), ana (UID 1000, users)
+Groups (2): admin (GID 0), users (GID 1000)
+Blocks with a tracked hash: 11
+
+Recent audit log:
+  * Antivirus scan of '/' by 'root': 1 files, 1 alerts
+  * Authenticated. User: 'ana' | Group: 'users' | Mode: USER_MODE
+  * Access denied: read on '/system/config.sys' by user 'ana' (group: users)
+  * Unauthorized attempt to run privileged operation 'compact' by 'ana' in USER_MODE
+  * Authenticated. User: 'root' | Group: 'admin' | Mode: KERNEL_MODE
+

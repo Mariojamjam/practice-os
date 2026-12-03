@@ -12,55 +12,55 @@ import (
 func createProcessResult(b *strings.Builder, r shell.CreateProcessResult) {
 	if r.Process.Type == memory.TypeCritical && r.ReservedSeg != nil {
 		seg := r.ReservedSeg
-		fmt.Fprintf(b, "- Alocado de forma contígua na Área Reservada: [%s até %s] (%s)\n",
+		fmt.Fprintf(b, "- Allocated contiguously in the reserved area: [%s to %s] (%s)\n",
 			formatMB(seg.Start), formatMB(seg.Start+seg.Size), formatKB(seg.Size))
 		return
 	}
 
 	ps := r.PageSize
 	p := r.Process
-	b.WriteString("[CRIAÇÃO DE PROCESSO NÃO CRÍTICO - MEMÓRIA VIRTUAL]\n")
-	fmt.Fprintf(b, "Processo            : %s (PID %d)\n", p.Name, p.PID)
-	fmt.Fprintf(b, "Tamanho do Processo : %s (%d Bytes)\n", config.FormatSize(p.Size), p.Size)
-	fmt.Fprintf(b, "Tamanho da Página   : %s (%d Bytes)\n", config.FormatSize(ps), ps)
-	fmt.Fprintf(b, "Cálculo de Páginas  : %s / %s = %s -> Requer %d %s (%s).\n\n",
+	b.WriteString("[NORMAL PROCESS CREATION - VIRTUAL MEMORY]\n")
+	fmt.Fprintf(b, "Process        : %s (PID %d)\n", p.Name, p.PID)
+	fmt.Fprintf(b, "Process size   : %s (%d bytes)\n", config.FormatSize(p.Size), p.Size)
+	fmt.Fprintf(b, "Page size      : %s (%d bytes)\n", config.FormatSize(ps), ps)
+	fmt.Fprintf(b, "Page count     : %s / %s = %s -> needs %d %s (%s).\n\n",
 		config.FormatSize(p.Size), config.FormatSize(ps),
-		formatRatio(p.Size, ps), len(p.Pages), pluralWord(len(p.Pages), "Página Lógica", "Páginas Lógicas"),
+		formatRatio(p.Size, ps), len(p.Pages), pluralWord(len(p.Pages), "logical page", "logical pages"),
 		pageRangeLabel(len(p.Pages)))
 
-	b.WriteString("--- ANÁLISE DE FRAGMENTAÇÃO INTERNA ---\n")
+	b.WriteString("--- INTERNAL FRAGMENTATION ---\n")
 	var wastedPage int
 	hasWaste := false
 	for _, pe := range p.Pages {
 		pct := float64(pe.UsedBytes) * 100 / float64(ps)
 		if pe.UsedBytes == ps {
-			fmt.Fprintf(b, "Página Lógica %d : %d Bytes ocupados (100%%)\n", pe.LogicalPage, pe.UsedBytes)
+			fmt.Fprintf(b, "Logical page %d : %d bytes used (100%%)\n", pe.LogicalPage, pe.UsedBytes)
 		} else {
-			fmt.Fprintf(b, "Página Lógica %d : %d Bytes ocupados (%s%% de uso)\n",
+			fmt.Fprintf(b, "Logical page %d : %d bytes used (%s%% used)\n",
 				pe.LogicalPage, pe.UsedBytes, trimFloat(pct))
 			wastedPage = pe.LogicalPage
 			hasWaste = true
 		}
 	}
 	if hasWaste {
-		fmt.Fprintf(b, "Fragmentação Interna Total: %d Bytes de desperdício na Página Lógica %d.\n",
+		fmt.Fprintf(b, "Total internal fragmentation: %d bytes wasted in logical page %d.\n",
 			r.InternalFrag, wastedPage)
 	} else {
-		fmt.Fprintf(b, "Fragmentação Interna Total: 0 Bytes de desperdício.\n")
+		fmt.Fprintf(b, "Total internal fragmentation: 0 bytes wasted.\n")
 	}
-	b.WriteString("Status: Tabela de Páginas gerada sem alocar molduras na RAM (Alocação por demanda).\n")
+	b.WriteString("Status: page table created without allocating RAM frames (demand paging).\n")
 }
 
 func terminateProcessResult(b *strings.Builder, r shell.TerminateProcessResult) {
 	if r.Process.Type == memory.TypeCritical && r.FreedSegment != nil {
 		seg := r.FreedSegment
-		fmt.Fprintf(b, "[ENCERRAMENTO DE PROCESSO CRÍTICO] Processo '%s' finalizado.\n", r.Process.Name)
-		fmt.Fprintf(b, "Área de %s no intervalo [%s a %s] liberada na Área Reservada da RAM.\n",
+		fmt.Fprintf(b, "[CRITICAL PROCESS TERMINATED] Process '%s' ended.\n", r.Process.Name)
+		fmt.Fprintf(b, "%s freed in the reserved area at [%s to %s].\n",
 			formatKB(seg.Size), formatMB(seg.Start), formatMB(seg.Start+seg.Size))
 		return
 	}
-	fmt.Fprintf(b, "[ENCERRAMENTO DE PROCESSO] Processo '%s' (PID %d) finalizado.\n", r.Process.Name, r.Process.PID)
-	fmt.Fprintf(b, "Molduras liberadas na RAM Dinâmica: %d | Páginas removidas do Swap: %d.\n",
+	fmt.Fprintf(b, "[PROCESS TERMINATED] Process '%s' (PID %d) ended.\n", r.Process.Name, r.Process.PID)
+	fmt.Fprintf(b, "Frames freed in dynamic RAM: %d | Pages removed from swap: %d.\n",
 		r.FreedFrames, r.RemovedSwaps)
 }
 
@@ -77,28 +77,28 @@ func memoryStatusResult(b *strings.Builder, r shell.MemoryStatusResult) {
 }
 
 func reservedStatus(b *strings.Builder, st memory.ReservedStatusReport) {
-	fmt.Fprintf(b, "--- MAPA DA ÁREA CRÍTICA/RESERVADA DA RAM (Total: %s - Alocação Fixa) ---\n",
+	fmt.Fprintf(b, "--- RESERVED RAM AREA MAP (Total: %s - contiguous allocation) ---\n",
 		config.FormatSize(st.TotalSize))
 	renderReservedMap(b, st.Segments, st.FreeHoleCount > 1)
-	b.WriteString("\n--- DIAGNÓSTICO DE FRAGMENTAÇÃO EXTERNA ---\n")
-	fmt.Fprintf(b, "Total de Memória Livre na Área Reservada : %s (%s)\n",
+	b.WriteString("\n--- EXTERNAL FRAGMENTATION ---\n")
+	fmt.Fprintf(b, "Free memory in the reserved area : %s (%s)\n",
 		formatKB(st.FreeSize), formatMB(st.FreeSize))
-	fmt.Fprintf(b, "Maior Bloco Contíguo Disponível          : %s (%s)\n",
+	fmt.Fprintf(b, "Largest contiguous free block    : %s (%s)\n",
 		formatKB(st.LargestFreeSize), formatMB(st.LargestFreeSize))
 	switch {
 	case st.ExternalFrag:
-		fmt.Fprintf(b, "Fragmentação Externa Detectada           : SIM (%d fragmentos não contíguos)\n", st.FreeHoleCount)
-		fmt.Fprintf(b, "Status: Uma requisição contígua acima de %s falhará por ausência de bloco único.\n",
+		fmt.Fprintf(b, "External fragmentation           : YES (%d non-contiguous holes)\n", st.FreeHoleCount)
+		fmt.Fprintf(b, "Status: a contiguous request larger than %s will fail: no single hole fits it.\n",
 			formatKB(st.LargestFreeSize))
 	case st.FreeSize == 0:
-		b.WriteString("Fragmentação Externa Detectada           : NÃO (área reservada totalmente ocupada)\n")
+		b.WriteString("External fragmentation           : NO (reserved area is full)\n")
 	default:
-		b.WriteString("Fragmentação Externa Detectada           : NÃO (espaço livre contíguo)\n")
+		b.WriteString("External fragmentation           : NO (free space is contiguous)\n")
 	}
 }
 
 func renderReservedMap(b *strings.Builder, segs []memory.ReservedSegment, fragmented bool) {
-	nameW := len("Bloco Livre Contíguo")
+	nameW := len("Contiguous free block")
 	freeIdx := 0
 	labels := make([]string, len(segs))
 	for i, s := range segs {
@@ -106,20 +106,20 @@ func renderReservedMap(b *strings.Builder, segs []memory.ReservedSegment, fragme
 			labels[i] = s.ProcessName
 		} else if fragmented {
 			freeIdx++
-			labels[i] = fmt.Sprintf("FRAGMENTO LIVRE %d", freeIdx)
+			labels[i] = fmt.Sprintf("FREE HOLE %d", freeIdx)
 		} else {
-			labels[i] = "Bloco Livre Contíguo"
+			labels[i] = "Contiguous free block"
 		}
 		if len(labels[i]) > nameW {
 			nameW = len(labels[i])
 		}
 	}
 	for i, s := range segs {
-		tag := "[LIVRE]"
+		tag := "[FREE]"
 		if s.Occupied {
-			tag = "[OCUPADO]"
+			tag = "[USED]"
 		} else if fragmented {
-			tag = "[LIVRE - LACUNA]"
+			tag = "[FREE - HOLE]"
 		}
 		fmt.Fprintf(b, "[%s - %s] : %-*s (%s) %s\n",
 			formatMB(s.Start), formatMB(s.Start+s.Size), nameW, labels[i], formatKB(s.Size), tag)
@@ -127,25 +127,25 @@ func renderReservedMap(b *strings.Builder, segs []memory.ReservedSegment, fragme
 }
 
 func virtualStatus(b *strings.Builder, st memory.VirtualStatusReport) {
-	fmt.Fprintf(b, "--- MAPA DA MEMÓRIA VIRTUAL E RAM DINÂMICA (Total: %s - %d Molduras de %s) ---\n",
+	fmt.Fprintf(b, "--- VIRTUAL MEMORY AND DYNAMIC RAM (Total: %s - %d frames of %s) ---\n",
 		config.FormatSize(st.DynamicSize), st.TotalFrames, config.FormatSize(st.PageSize))
-	fmt.Fprintf(b, "Algoritmo de Substituição: %s | Hits: %d | Page Faults: %d | Swaps (Out/In): %d / %d\n",
+	fmt.Fprintf(b, "Replacement algorithm: %s | Hits: %d | Page faults: %d | Swaps (out/in): %d / %d\n",
 		strings.ToUpper(string(st.Algorithm)), st.PageHits, st.PageFaults, st.SwapOuts, st.SwapIns)
 	pct := 0.0
 	if st.TotalFrames > 0 {
 		pct = float64(st.UsedFrames) * 100 / float64(st.TotalFrames)
 	}
-	fmt.Fprintf(b, "Ocupação de Molduras: %d / %d ocupadas (%s%%)\n", st.UsedFrames, st.TotalFrames, trimFloat(pct))
+	fmt.Fprintf(b, "Frames in use: %d / %d (%s%%)\n", st.UsedFrames, st.TotalFrames, trimFloat(pct))
 	for _, f := range st.Frames {
 		if !f.Occupied {
-			fmt.Fprintf(b, "Moldura %d : [LIVRE]\n", f.Frame)
+			fmt.Fprintf(b, "Frame %d : [FREE]\n", f.Frame)
 		} else {
-			fmt.Fprintf(b, "Moldura %d : %s (PID %d) - Página Lógica %d\n",
+			fmt.Fprintf(b, "Frame %d : %s (PID %d) - logical page %d\n",
 				f.Frame, f.ProcessName, f.PID, f.LogicalPage)
 		}
 	}
 	if len(st.Processes) > 0 {
-		b.WriteString("\nProcessos em Memória Virtual:\n")
+		b.WriteString("\nProcesses in virtual memory:\n")
 		for _, p := range st.Processes {
 			inRAM := 0
 			inSwap := 0
@@ -156,112 +156,121 @@ func virtualStatus(b *strings.Builder, st memory.VirtualStatusReport) {
 					inSwap++
 				}
 			}
-			fmt.Fprintf(b, "- %s (PID %d): %s | %d páginas (%d na RAM, %d no Swap) | Frag. Interna: %d Bytes\n",
+			fmt.Fprintf(b, "- %s (PID %d): %s | %d pages (%d in RAM, %d in swap) | internal fragmentation: %d bytes\n",
 				p.Name, p.PID, config.FormatSize(p.Size), len(p.Pages), inRAM, inSwap, p.InternalFrag)
 		}
 	}
-	fmt.Fprintf(b, "Área de Swap (Disco): %d página(s)\n", len(st.SwapEntries))
+	fmt.Fprintf(b, "Swap area (disk): %d page(s)\n", len(st.SwapEntries))
 	for _, sw := range st.SwapEntries {
-		fmt.Fprintf(b, "- PID %d (%s) : Página Lógica %d\n", sw.PID, sw.ProcessName, sw.LogicalPage)
+		fmt.Fprintf(b, "- PID %d (%s) : logical page %d (slot %d)\n", sw.PID, sw.ProcessName, sw.LogicalPage, sw.Slot)
 	}
-	fmt.Fprintf(b, "Fragmentação Interna Total: %d Bytes\n", st.InternalFrag)
+	fmt.Fprintf(b, "Total internal fragmentation: %d bytes\n", st.InternalFrag)
 }
 
 func memoryCompactResult(b *strings.Builder, r shell.MemoryCompactResult) {
-	b.WriteString("[EXECUTANDO COMPACTAÇÃO DA ÁREA RESERVADA DA RAM]\n")
+	b.WriteString("[COMPACTING THE RESERVED RAM AREA]\n")
 	if len(r.Moves) == 0 {
-		b.WriteString("Nenhuma realocação necessária: blocos ocupados já estão contíguos.\n")
+		b.WriteString("Nothing to move: the used blocks are already contiguous.\n")
 	} else {
-		b.WriteString("Realocando blocos contíguos para eliminar a fragmentação externa...\n")
+		b.WriteString("Relocating segments to remove external fragmentation...\n")
 		for _, mv := range r.Moves {
-			fmt.Fprintf(b, "- Mapeamento de '%s': [%s a %s] -> Ajustado para: [%s a %s]\n",
+			fmt.Fprintf(b, "- '%s': [%s to %s] -> moved to [%s to %s]\n",
 				mv.ProcessName, formatMB(mv.FromStart), formatMB(mv.FromEnd), formatMB(mv.ToStart), formatMB(mv.ToEnd))
 		}
 	}
-	b.WriteString("\n--- MAPA APÓS COMPACTAÇÃO ---\n")
+	b.WriteString("\n--- MAP AFTER COMPACTION ---\n")
 	renderReservedMap(b, r.After.Segments, r.After.ExternalFrag)
-	fmt.Fprintf(b, "Resultado: Fragmentação externa eliminada. Maior bloco contíguo: %s.\n",
+	if r.After.LargestFreeSize == 0 {
+		b.WriteString("Result: the reserved area is full; there is no free space to consolidate.\n")
+		return
+	}
+	fmt.Fprintf(b, "Result: external fragmentation removed. Largest contiguous block: %s.\n",
 		formatKB(r.After.LargestFreeSize))
 }
 
 func translateAddressResult(b *strings.Builder, r shell.TranslateAddressResult) {
-	b.WriteString("[TRADUÇÃO DE ENDEREÇO: PÁGINA LÓGICA -> MOLDURA FÍSICA]\n")
+	b.WriteString("[ADDRESS TRANSLATION: LOGICAL PAGE -> PHYSICAL FRAME]\n")
 	if r.Hit {
-		fmt.Fprintf(b, "Solicitação: Página Lógica %d (%s) -> Mapeada na Moldura Física %d (RAM Dinâmica) [HIT]\n",
+		fmt.Fprintf(b, "Request: logical page %d (%s) -> mapped to physical frame %d (dynamic RAM) [HIT]\n",
 			r.LogicalPage, r.ProcessName, r.Frame)
 		if r.Offset > 0 {
-			fmt.Fprintf(b, "Endereço Físico: %d (Moldura %d * %d + Deslocamento %d)\n",
+			fmt.Fprintf(b, "Physical address: %d (frame %d * %d + offset %d)\n",
 				r.Physical, r.Frame, r.PageSize, r.Offset)
 		}
 		return
 	}
-	fmt.Fprintf(b, "Solicitação: Página Lógica %d (%s) -> Página ausente na RAM [MISS / PAGE FAULT]\n",
+	fmt.Fprintf(b, "Request: logical page %d (%s) -> not in RAM [MISS / PAGE FAULT]\n",
 		r.LogicalPage, r.ProcessName)
 	if r.InSwap {
-		b.WriteString("Localização atual: Em Swap (Disco).\n")
+		b.WriteString("Current location: swap (disk).\n")
 	} else {
-		b.WriteString("Localização atual: Não alocada na RAM (Alocação por demanda).\n")
+		b.WriteString("Current location: never loaded (demand paging).\n")
 	}
 }
 
 func executeStepResult(b *strings.Builder, r shell.ExecuteStepResult) {
-	b.WriteString("[CPU - REFERÊNCIA DE MEMÓRIA EM EXECUÇÃO]\n")
-	fmt.Fprintf(b, "%s requisita acesso à Página Lógica %d...\n", r.ProcessName, r.LogicalPage)
+	b.WriteString("[CPU - MEMORY REFERENCE]\n")
+	fmt.Fprintf(b, "%s accesses logical page %d...\n", r.ProcessName, r.LogicalPage)
 	if r.Hit {
-		fmt.Fprintf(b, "- Consulta Tabela de Páginas -> Página Lógica %d presente na Moldura Física %d [HIT]\n",
+		fmt.Fprintf(b, "- Page table lookup -> logical page %d is in physical frame %d [HIT]\n",
 			r.LogicalPage, r.Frame)
 		return
 	}
 
-	fmt.Fprintf(b, "- Consulta Tabela de Páginas -> Página Lógica %d NÃO ESTÁ NA RAM!\n\n", r.LogicalPage)
-	fmt.Fprintf(b, "[PAGE FAULT DETECTADO]: Página Lógica %d ausente na RAM!\n", r.LogicalPage)
+	fmt.Fprintf(b, "- Page table lookup -> logical page %d is NOT IN RAM!\n\n", r.LogicalPage)
+	fmt.Fprintf(b, "[PAGE FAULT]: logical page %d is missing from RAM!\n", r.LogicalPage)
 
 	if r.Replaced && r.Victim != nil {
 		algLabel := strings.ToUpper(string(r.Algorithm))
 		if r.Algorithm == memory.AlgSecondChance {
-			algLabel = "Segunda Chance"
+			algLabel = "Second Chance"
 		}
-		fmt.Fprintf(b, "Memória RAM cheia. Executando Substituição de Página (Algoritmo %s):\n", algLabel)
+		fmt.Fprintf(b, "RAM is full. Running page replacement (%s):\n", algLabel)
 		switch r.Algorithm {
 		case memory.AlgSecondChance:
 			for _, sc := range r.Victim.SecondChances {
-				fmt.Fprintf(b, "- Segunda chance concedida (Bit R=1->0): %s.\n", sc)
+				fmt.Fprintf(b, "- Second chance given (R bit 1->0): %s.\n", sc)
 			}
-			fmt.Fprintf(b, "- Selecionada vítima com Bit R=0: Página Lógica %d do PID %d (%s).\n",
+			fmt.Fprintf(b, "- Victim with R bit 0: logical page %d of PID %d (%s).\n",
 				r.Victim.LogicalPage, r.Victim.PID, r.Victim.ProcessName)
 		case memory.AlgFIFO:
-			fmt.Fprintf(b, "- Analisando fila de entrada: Página Lógica %d do PID %d (%s) foi carregada primeiro (ticket #%d).\n",
+			fmt.Fprintf(b, "- Load order: logical page %d of PID %d (%s) was loaded first (ticket #%d).\n",
 				r.Victim.LogicalPage, r.Victim.PID, r.Victim.ProcessName, r.Victim.LoadedAt)
 		default:
-			fmt.Fprintf(b, "- Analisando histórico de acesso: Página Lógica %d do PID %d (%s) não é usada há %dms (Mais antiga).\n",
-				r.Victim.LogicalPage, r.Victim.PID, r.Victim.ProcessName, r.Victim.AgeMs)
+			fmt.Fprintf(b, "- Access history: logical page %d of PID %d (%s) is the least recently used (not referenced in the last %d memory accesses).\n",
+				r.Victim.LogicalPage, r.Victim.PID, r.Victim.ProcessName, r.Victim.IdleAccesses)
 		}
-		fmt.Fprintf(b, "- Removendo Página Lógica %d do PID %d da RAM -> Salvando no Swap (Disco).\n",
-			r.Victim.LogicalPage, r.Victim.PID)
+		if r.Victim.WrittenToSwap {
+			fmt.Fprintf(b, "- Evicting logical page %d of PID %d from RAM -> modified (dirty), written to swap slot %d (disk).\n",
+				r.Victim.LogicalPage, r.Victim.PID, r.Victim.SwapSlot)
+		} else {
+			fmt.Fprintf(b, "- Evicting logical page %d of PID %d from RAM -> clean, dropped without writing (its bytes are already on disk).\n",
+				r.Victim.LogicalPage, r.Victim.PID)
+		}
 	}
 	if r.RestoredSwap {
-		fmt.Fprintf(b, "- Trazendo Página Lógica %d do %s do Swap (Disco) para a Moldura Física %d (RAM Dinâmica).\n",
+		fmt.Fprintf(b, "- Bringing logical page %d of %s from swap (disk) into physical frame %d (dynamic RAM).\n",
 			r.LogicalPage, r.ProcessName, r.Frame)
 	} else {
-		fmt.Fprintf(b, "- Carregando Página Lógica %d do %s na Moldura Física %d (RAM Dinâmica).\n",
+		fmt.Fprintf(b, "- Loading logical page %d of %s into physical frame %d (dynamic RAM).\n",
 			r.LogicalPage, r.ProcessName, r.Frame)
 	}
-	fmt.Fprintf(b, "- Tabela de Páginas atualizada: Página Lógica %d ---> Moldura Física %d.\n",
+	fmt.Fprintf(b, "- Page table updated: logical page %d ---> physical frame %d.\n",
 		r.LogicalPage, r.Frame)
 }
 
 func pageTableResult(b *strings.Builder, r shell.PageTableResult) {
-	fmt.Fprintf(b, "[TABELA DE PÁGINAS: %s (PID %d)]\n", r.Process.Name, r.Process.PID)
-	fmt.Fprintf(b, "Tamanho: %s | Página: %s | Frag. Interna: %d Bytes\n",
+	fmt.Fprintf(b, "[PAGE TABLE: %s (PID %d)]\n", r.Process.Name, r.Process.PID)
+	fmt.Fprintf(b, "Size: %s | Page: %s | Internal fragmentation: %d bytes\n",
 		config.FormatSize(r.Process.Size), config.FormatSize(r.PageSize), r.InternalFrag)
 	for _, pe := range r.Process.Pages {
-		loc := "Não alocada"
+		loc := "not loaded"
 		if pe.Present {
-			loc = fmt.Sprintf("Moldura %d", pe.Frame)
+			loc = fmt.Sprintf("frame %d", pe.Frame)
 		} else if pe.InSwap {
-			loc = "Swap (Disco)"
+			loc = "swap (disk)"
 		}
-		fmt.Fprintf(b, "Página %d | Presente: %-5v | Local: %-12s | Uso: %d B | R=%v M=%v | Último acesso: %dms\n",
+		fmt.Fprintf(b, "Page %d | Present: %-5v | Location: %-12s | Used: %d B | R=%v M=%v | Last access: %dms\n",
 			pe.LogicalPage, pe.Present, loc, pe.UsedBytes, pe.Referenced, pe.Dirty, pe.LastAccessMs)
 	}
 }
@@ -297,14 +306,14 @@ func pluralWord(n int, singular, pl string) string {
 
 func pageRangeLabel(n int) string {
 	if n <= 0 {
-		return "nenhuma"
+		return "none"
 	}
 	if n == 1 {
-		return "Página 0"
+		return "page 0"
 	}
 	parts := make([]string, n)
 	for i := range parts {
 		parts[i] = fmt.Sprintf("%d", i)
 	}
-	return "Páginas " + strings.Join(parts[:n-1], ", ") + " e " + parts[n-1]
+	return "pages " + strings.Join(parts[:n-1], ", ") + " and " + parts[n-1]
 }

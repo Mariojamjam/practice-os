@@ -1,3 +1,5 @@
+=== raid5-recovery: RAID 5: block distribution, disk failure and XOR recovery. [preset stage2] ===
+
 > io_trace off
 I/O trace off.
 
@@ -34,8 +36,6 @@ Stripe 002:
   Disk 1: [PARITY: XOR(block 004, block 005)]
   Disk 2: [block 004: DATA '/data/sheet.csv' (block 2 - 4096 bytes used)] (lost: disk failed)
   Disk 3: [block 005: free]
-
-[RAID 5] Disk 2 has failed: block 1 rebuilt by XOR of Disk 1 and Disk 3 [OK] (x2)
 
 > read_file /data/sheet.csv
 '/data/sheet.csv': 8192 bytes (8 KB); first 64 bytes:

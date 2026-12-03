@@ -1,20 +1,31 @@
+=== encryption-and-antivirus: Data encryption at rest and simulated antivirus integrity scan. [preset stage3] ===
+
 > mkdir /home
 > mkdir /home/carlos
-> create /home/carlos/segredo.txt "meu segredo confidencial em repouso"
-> mkdir /sistema
-> mkdir /sistema/logs
-> create /sistema/logs/app.log "2026-11-15 kernel boot ok"
-> encrypt_file /home/carlos/segredo.txt --key "MinhaChave123"
-Arquivo '/home/carlos/segredo.txt' criptografado com sucesso.
-Conteúdo gravado nos blocos físicos: "0xD5EB8146... (Encrypted Ciphertext)"
+> create /home/carlos/secret.txt "my confidential secret at rest"
+> mkdir /system
+> mkdir /system/logs
+> create /system/logs/app.log "2026-11-15 kernel boot ok"
+> encrypt_file /home/carlos/secret.txt --key "MyKey123"
+File '/home/carlos/secret.txt' encrypted.
+Written to the physical blocks: "0xB61A0FA6... (encrypted ciphertext)"
 
-> corrupt_file /sistema/logs/app.log
-Bloco físico 8 do arquivo '/sistema/logs/app.log' modificado diretamente (sem atualização de hash oficial).
+> corrupt_file /system/logs/app.log
+Physical block 8 of '/system/logs/app.log' modified directly (official hash not updated).
 
 > antivirus_scan /
-[MÓDULO DE SEGURANÇA - VARREDURA DE INTEGRIDADE]
-Analisando 2 arquivos em busca de assinaturas maliciosas e hashes corrompidos...
-- /home/carlos/segredo.txt  : [OK - Criptografado e Íntegro]
-- /sistema/logs/app.log     : [ALERTA] Hash do bloco difere do registro oficial!
-  Resultado: Possível modificação direta não autorizada no bloco do disco.
+[SECURITY - INTEGRITY SCAN]
+Scanning 2 files for malicious signatures and corrupted hashes...
+- /home/carlos/secret.txt   : [OK - encrypted and intact]
+- /system/logs/app.log      : [ALERT] Block hash differs from the official record!
+  Result: Possible unauthorized direct modification of the disk block.
+
+> decrypt_file /home/carlos/secret.txt --key "WrongKey"
+error: /home/carlos/secret.txt: decryption failed: wrong key or tampered data
+
+> decrypt_file /home/carlos/secret.txt --key "MyKey123"
+File '/home/carlos/secret.txt' decrypted.
+
+> read_file /home/carlos/secret.txt
+my confidential secret at rest
 

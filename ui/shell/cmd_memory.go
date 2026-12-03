@@ -120,6 +120,10 @@ var memoryCommands = map[string]command{
 					return nil, err
 				}
 			}
+			if pcb, ok := s.k.Process.Process(name); ok && pcb.State == process.StateDone {
+				s.k.Process.Terminate(name)
+				return MessageResult{Text: fmt.Sprintf("Process '%s' had already finished and its memory was freed then; its PCB was removed.", name)}, nil
+			}
 			res, err := s.k.Memory.TerminateProcess(name)
 			if err != nil {
 				return nil, err
@@ -141,12 +145,9 @@ var memoryCommands = map[string]command{
 			virtOnly, _ := fl.GetBool("virtual")
 			showRes := resOnly || !virtOnly
 			showVirt := virtOnly || !resOnly
-			return MemoryStatusResult{
-				ShowReserved: showRes,
-				ShowVirtual:  showVirt,
-				Reserved:     s.k.Memory.ReservedStatus(),
-				Virtual:      s.k.Memory.VirtualStatus(),
-			}, nil
+			res := MemoryStatus(s.k)
+			res.ShowReserved, res.ShowVirtual = showRes, showVirt
+			return res, nil
 		},
 	},
 	"memory_compact": {
@@ -189,7 +190,7 @@ var memoryCommands = map[string]command{
 		},
 	},
 	"execute_step": {
-		usage: `execute_step --process NAME [--instruction "LOAD_DATA Página N"] [--page N]`,
+		usage: `execute_step --process NAME [--instruction "LOAD_DATA page N"] [--page N]`,
 		flags: func(fl *pflag.FlagSet) {
 			fl.String("process", "", "process name")
 			fl.String("instruction", "", "memory instruction text")
@@ -206,7 +207,7 @@ var memoryCommands = map[string]command{
 			if fl.Changed("page") {
 				pageOverride = &pageFlag
 				if instr == "" {
-					instr = fmt.Sprintf("ACCESS Página %d", pageFlag)
+					instr = fmt.Sprintf("ACCESS page %d", pageFlag)
 				}
 			} else if instr == "" {
 				return nil, errors.New("--instruction or --page is required")
@@ -253,7 +254,7 @@ var memoryCommands = map[string]command{
 				return nil, err
 			}
 			return MessageResult{
-				Text: fmt.Sprintf("Algoritmo de substituição de páginas alterado para '%s'.", alg),
+				Text: fmt.Sprintf("Page replacement algorithm is now '%s'.", alg),
 			}, nil
 		},
 	},

@@ -1,98 +1,102 @@
+=== process-paging-mutex: Process creation with I/O syscalls, dynamic page references (LRU) and mutex contention. [preset stage5] ===
+
 > create_process --name "App_Web" --burst 8ms --priority 1 --syscall "read_disk at 5ms (duration: 4ms)"
-[CRIAÇÃO DE PROCESSO] PID: 101 | Nome: App_Web | Prioridade: 1 (Alta)
-Alocação      : Memória Virtual Paginada (Tabela de Páginas criada: 8 páginas)
-Syscall/I/O   : Agendada (read_disk) para t=5ms (Duração do Bloqueio: 4ms)
-Burst CPU     : 8ms | Chegada: 0ms
-Estado Inicial: PRONTO
+[PROCESS CREATED] PID: 101 | Name: App_Web | Priority: 1 (high)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : read_disk scheduled at t=5ms of CPU time (blocks for 4ms)
+CPU burst     : 8ms | Arrival: 0ms
+Initial state : READY
 
 > create_process --name "App_Render" --burst 5ms --priority 2 --syscall "random"
-[CRIAÇÃO DE PROCESSO] PID: 102 | Nome: App_Render | Prioridade: 2 (Baixa)
-Alocação      : Memória Virtual Paginada (Tabela de Páginas criada: 8 páginas)
-Syscall/I/O   : Evento Aleatório Habilitado (disparo previsto em t=1ms, duração: 4ms)
-Burst CPU     : 5ms | Chegada: 0ms
-Estado Inicial: PRONTO
+[PROCESS CREATED] PID: 102 | Name: App_Render | Priority: 2 (low)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : random event enabled (fires at t=1ms of CPU time, blocks for 4ms)
+CPU burst     : 5ms | Arrival: 0ms
+Initial state : READY
 
 > run_simulation --process App_Render --steps 2 --pages 1,0
---- STEP 1 (t=1ms) | Executando PID 102 ---
-CPU acessa: Página Lógica 01 -> [PAGE FAULT!]
-Página Lógica 01 alocada na Moldura 00.
+--- STEP 1 (t=1ms) | Running PID 102 ---
+CPU accesses logical page 01 -> [PAGE FAULT!]
+Logical page 01 loaded into frame 00.
 
-[RESUMO DA GERÊNCIA DE MEMÓRIA (RAM DINÂMICA)]
+[DYNAMIC RAM SUMMARY]
 +------------------+---------------+-------------------+---------------------+
-| Moldura RAM (F)  | Processo/Pág  | Estado de Acesso  | Último Acesso (LRU) |
+| RAM frame (F)    | Process/page  | Access            | Last access (LRU)   |
 +------------------+---------------+-------------------+---------------------+
-| Moldura 00       | PID 102 / P1  | PAGE FAULT (NEW)  | t = 1 ms            |
+| Frame 00         | PID 102 / P1  | PAGE FAULT (NEW)  | t = 1 ms            |
 +------------------+---------------+-------------------+---------------------+
 
---- CONTINUAÇÃO DA EXECUÇÃO (t=1ms) ---
-[SYSCALL DETECTADA]: PID 102 atingiu a instrução 'read_disk' agendada para t=1ms!
-- Mudança de Estado: EXECUTANDO -> BLOQUEADO (E/S de Disco).
-- Tempo de Retorno Previsto do Bloqueio: 4ms (Desbloqueio em t=5ms).
-- CPU liberada -> Escalonador seleciona próximo processo da Fila de Pronto.
+--- EXECUTION CONTINUES (t=1ms) ---
+[SYSCALL]: PID 102 reached its 'read_disk' call at t=1ms!
+- State change: RUNNING -> BLOCKED (disk I/O).
+- Request sent to the storage device: read of disk block 38.
+- Blocked for 4ms (unblocks at t=5ms).
+- CPU released -> the scheduler picks the next process from the ready queue.
 
 > run_simulation --process App_Web --steps 5 --pages 2,7,2,4,5
---- STEP 1 (t=2ms) | Executando PID 101 ---
-CPU acessa: Página Lógica 02 -> [PAGE FAULT!]
-Página Lógica 02 alocada na Moldura 01.
+--- STEP 1 (t=2ms) | Running PID 101 ---
+CPU accesses logical page 02 -> [PAGE FAULT!]
+Logical page 02 loaded into frame 01.
 
---- STEP 2 (t=3ms) | Executando PID 101 ---
-CPU acessa: Página Lógica 07 -> [PAGE FAULT!]
-Página Lógica 07 alocada na Moldura 02.
+--- STEP 2 (t=3ms) | Running PID 101 ---
+CPU accesses logical page 07 -> [PAGE FAULT!]
+Logical page 07 loaded into frame 02.
 
---- STEP 3 (t=4ms) | Executando PID 101 ---
-CPU acessa: Página Lógica 02 -> [RAM: Moldura 01 - HIT] | Histórico LRU: Pág 02 atualizada (t=4ms)
+--- STEP 3 (t=4ms) | Running PID 101 ---
+CPU accesses logical page 02 -> [RAM: frame 01 - HIT] | LRU history: page 02 updated (t=4ms)
 
---- STEP 4 (t=5ms) | Executando PID 101 ---
-CPU acessa: Página Lógica 04 -> [PAGE FAULT!]
-Página Lógica 04 alocada na Moldura 03.
+--- STEP 4 (t=5ms) | Running PID 101 ---
+CPU accesses logical page 04 -> [PAGE FAULT!]
+Logical page 04 loaded into frame 03.
 
---- STEP 5 (t=6ms) | Executando PID 101 ---
-CPU acessa: Página Lógica 05 -> [PAGE FAULT!]
-Substituição LRU: Página Lógica 01 do PID 102 (não usada há 5ms) removida para o Swap.
-Página Lógica 05 alocada na Moldura 00.
+--- STEP 5 (t=6ms) | Running PID 101 ---
+CPU accesses logical page 05 -> [PAGE FAULT!]
+LRU replacement: logical page 01 of PID 102 (unused for the last 5 accesses) dropped (clean).
+Logical page 05 loaded into frame 00.
 
-[RESUMO DA GERÊNCIA DE MEMÓRIA (RAM DINÂMICA)]
+[DYNAMIC RAM SUMMARY]
 +------------------+---------------+-------------------+---------------------+
-| Moldura RAM (F)  | Processo/Pág  | Estado de Acesso  | Último Acesso (LRU) |
+| RAM frame (F)    | Process/page  | Access            | Last access (LRU)   |
 +------------------+---------------+-------------------+---------------------+
-| Moldura 00       | PID 101 / P5  | PAGE FAULT (NEW)  | t = 6 ms            |
-| Moldura 01       | PID 101 / P2  | HIT               | t = 4 ms            |
-| Moldura 02       | PID 101 / P7  | PAGE FAULT (NEW)  | t = 3 ms            |
-| Moldura 03       | PID 101 / P4  | PAGE FAULT (NEW)  | t = 5 ms            |
+| Frame 00         | PID 101 / P5  | PAGE FAULT (NEW)  | t = 6 ms            |
+| Frame 01         | PID 101 / P2  | HIT               | t = 4 ms            |
+| Frame 02         | PID 101 / P7  | PAGE FAULT (NEW)  | t = 3 ms            |
+| Frame 03         | PID 101 / P4  | PAGE FAULT (NEW)  | t = 5 ms            |
 +------------------+---------------+-------------------+---------------------+
 
---- CONTINUAÇÃO DA EXECUÇÃO (t=6ms) ---
-[SYSCALL DETECTADA]: PID 101 atingiu a instrução 'read_disk' agendada para t=6ms!
-- Mudança de Estado: EXECUTANDO -> BLOQUEADO (E/S de Disco).
-- Tempo de Retorno Previsto do Bloqueio: 4ms (Desbloqueio em t=10ms).
-- CPU liberada -> Escalonador seleciona próximo processo da Fila de Pronto.
+--- EXECUTION CONTINUES (t=6ms) ---
+[SYSCALL]: PID 101 reached its 'read_disk' call at t=6ms!
+- State change: RUNNING -> BLOCKED (disk I/O).
+- Request sent to the storage device: read of disk block 37.
+- Blocked for 4ms (unblocks at t=10ms).
+- CPU released -> the scheduler picks the next process from the ready queue.
 
 > mutex_lock --process App_Render --thread T1 --mutex Buffer_Video
-[CONCORRÊNCIA DE THREADS EM PID 102]
-[t=7ms] Thread T1 (PID 102) tenta acessar Região Crítica ('Buffer_Video').
-        Mutex [LIVRE] -> T1 adquire o Mutex [BLOQUEADO].
+[THREAD CONCURRENCY IN PID 102]
+[t=7ms] Thread T1 (PID 102) tries to enter critical section ('Buffer_Video').
+        Mutex [FREE] -> T1 acquires the mutex [LOCKED].
 
 > mutex_lock --process App_Render --thread T2 --mutex Buffer_Video
-[CONCORRÊNCIA DE THREADS EM PID 102]
-[t=8ms] Thread T2 (PID 102) tenta acessar Região Crítica ('Buffer_Video').
-        Mutex [BLOQUEADO por T1]!
-        - Mudança de Estado de T2: EXECUTANDO -> BLOQUEADO (Aguardando Mutex).
+[THREAD CONCURRENCY IN PID 102]
+[t=8ms] Thread T2 (PID 102) tries to enter critical section ('Buffer_Video').
+        Mutex [LOCKED by T1]!
+        - State change of T2: RUNNING -> BLOCKED (waiting for mutex).
 
 > mutex_status
-[STATUS DE MUTEXES]
-- Buffer_Video : [BLOQUEADO por T1 (PID 102)] | Fila de espera: [T2 (PID 102)]
+[MUTEX STATUS]
+- Buffer_Video : [LOCKED by T1 (PID 102)] | wait queue: [T2 (PID 102)]
 
 > mutex_unlock --process App_Render --thread T1 --mutex Buffer_Video
-[CONCORRÊNCIA DE THREADS EM PID 102]
-[t=9ms] Thread T1 (PID 102) libera Região Crítica ('Buffer_Video').
-        Mutex transferido -> Thread T2 (PID 102): BLOQUEADO -> PRONTO (adquire o Mutex).
+[THREAD CONCURRENCY IN PID 102]
+[t=9ms] Thread T1 (PID 102) leaves critical section ('Buffer_Video').
+        Mutex handed over -> thread T2 (PID 102): BLOCKED -> READY (now owns the mutex).
 
 > ps
-[TABELA DE PROCESSOS] Relógio CPU: t=9ms
-- PID 101 | App_Web            | Tipo: normal   | Prio: 1 | Burst: 8ms (rest: 3ms) | Estado: BLOQUEADO (até t=10ms: E/S de Disco)
-- PID 102 | App_Render         | Tipo: normal   | Prio: 2 | Burst: 5ms (rest: 4ms) | Estado: PRONTO
+[PROCESS TABLE] CPU clock: t=9ms
+- PID 101 | App_Web            | Type: normal   | Prio: 1 | Burst: 8ms (left: 3ms) | State: BLOCKED (until t=10ms: disk I/O)
+- PID 102 | App_Render         | Type: normal   | Prio: 2 | Burst: 5ms (left: 4ms) | State: READY
 
-Threads ativas:
-- T1 (PID 102 / App_Render) : PRONTO
-- T2 (PID 102 / App_Render) : PRONTO
+Threads:
+- T1 (PID 102 / App_Render) : READY
+- T2 (PID 102 / App_Render) : READY
 

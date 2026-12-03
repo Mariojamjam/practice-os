@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/Mariojamjam/practice-os/core/config"
 	"github.com/Mariojamjam/practice-os/core/kernel"
@@ -89,28 +90,32 @@ func newRunCmd(f *flags) *cobra.Command {
 }
 
 func newDemoCmd(f *flags) *cobra.Command {
+	var blocks []string
+	for _, b := range demo.Blocks {
+		blocks = append(blocks, b.Key)
+	}
 	return &cobra.Command{
-		Use:   "demo [NAME|all]",
+		Use:   "demo [NAME|BLOCK|all]",
 		Short: "Run the built-in scenarios (list them without NAME)",
-		Long: "Runs a built-in scenario with its own preset and prints its transcript.\n" +
+		Long: "Runs a built-in scenario, every scenario of a block (" + strings.Join(blocks, ", ") + ")\n" +
+			"or all of them, each with its own setup, and prints the transcript.\n" +
 			"Configuration flags and --image are ignored; --ascii applies.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := &printer{w: cmd.OutOrStdout()}
 			if len(args) == 0 {
-				out.printf("Built-in scenarios (run with: practice-os demo NAME, or all):\n")
-				for _, d := range demo.All() {
-					out.printf("  %-26s %s [preset %s]\n", d.Name, d.Title, d.Preset)
+				out.printf("Built-in scenarios (run with: practice-os demo NAME, a block, or all):\n")
+				for _, b := range demo.Blocks {
+					out.printf("\n%s (practice-os demo %s)\n", b.Title, b.Key)
+					for _, d := range demo.InBlock(b.Key) {
+						out.printf("  %-30s %s [%s]\n", d.Name, d.Title, d.Setup())
+					}
 				}
 				return out.err
 			}
-			demos := demo.All()
-			if args[0] != "all" {
-				d, err := demo.Find(args[0])
-				if err != nil {
-					return err
-				}
-				demos = []demo.Demo{d}
+			demos, err := demo.Select(args[0])
+			if err != nil {
+				return err
 			}
 			for i, d := range demos {
 				if i > 0 {
@@ -128,7 +133,18 @@ func newDemoCmd(f *flags) *cobra.Command {
 // runDemo prints a scenario's header and transcript. Errors inside the
 // scenario are part of the demonstration, so they do not fail the command.
 func runDemo(cmd *cobra.Command, f *flags, d demo.Demo) error {
-	cfg, err := config.Load(config.Options{NoFile: true, Overrides: config.Overrides{Preset: &d.Preset}})
+	var s settings
+	set := pflag.NewFlagSet(d.Name, pflag.ContinueOnError)
+	s.register(set)
+	if err := set.Parse(d.Flags); err != nil {
+		return fmt.Errorf("demo %s: %w", d.Name, err)
+	}
+	o, err := s.overrides(set.Changed)
+	if err != nil {
+		return fmt.Errorf("demo %s: %w", d.Name, err)
+	}
+	o.Preset = &d.Preset
+	cfg, err := config.Load(config.Options{NoFile: true, Overrides: o})
 	if err != nil {
 		return err
 	}
@@ -137,7 +153,7 @@ func runDemo(cmd *cobra.Command, f *flags, d demo.Demo) error {
 		return err
 	}
 	out := &printer{w: cmd.OutOrStdout()}
-	out.printf("=== %s: %s [preset %s] ===\n\n", d.Name, d.Title, d.Preset)
+	out.printf("=== %s: %s [%s] ===\n\n", d.Name, d.Title, d.Setup())
 	if out.err != nil {
 		return out.err
 	}

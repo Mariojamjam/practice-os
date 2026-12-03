@@ -8,13 +8,14 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/Mariojamjam/practice-os/core/fs"
 	"github.com/Mariojamjam/practice-os/core/security"
 )
 
 // securityCommands are the security and access control commands (Stage 3).
 var securityCommands = map[string]command{
 	"login": {
-		usage: "login --user USER [--password PASS]",
+		usage: "login --user USER --password PASS",
 		flags: func(fl *pflag.FlagSet) {
 			fl.String("user", "", "username to authenticate")
 			fl.String("password", "", "user password")
@@ -29,12 +30,15 @@ var securityCommands = map[string]command{
 				return nil, errors.New("--user is required")
 			}
 			pwd, _ := fl.GetString("password")
+			if pwd == "" {
+				return nil, fmt.Errorf("%w: login --user %s --password PASSWORD", security.ErrPasswordRequired, user)
+			}
 			u, err := s.k.Security.Login(user, pwd)
 			if err != nil {
 				return nil, err
 			}
 			return LoginResult{
-				User:  u.Username,
+				User:  u.Name,
 				Group: u.Group,
 				Mode:  string(s.k.Security.CurrentMode()),
 			}, nil
@@ -43,10 +47,9 @@ var securityCommands = map[string]command{
 	"logout": {
 		usage: "logout",
 		run: func(s *Shell, _ *pflag.FlagSet, _ []string) (Result, error) {
-			prev := s.k.Security.CurrentUser().Username
-			s.k.Security.Logout()
+			prev := s.k.Security.Logout()
 			return MessageResult{
-				Text: fmt.Sprintf("Sessão encerrada para '%s'. Retornado para 'root' | Modo: MODO_KERNEL", prev),
+				Text: fmt.Sprintf("Session closed for '%s'. Now 'guest' | Mode: %s", prev.Name, s.k.Security.CurrentMode()),
 			}, nil
 		},
 	},
@@ -55,7 +58,7 @@ var securityCommands = map[string]command{
 		run: func(s *Shell, _ *pflag.FlagSet, _ []string) (Result, error) {
 			u := s.k.Security.CurrentUser()
 			return WhoamiResult{
-				User:  u.Username,
+				User:  u.Name,
 				Group: u.Group,
 				Mode:  string(s.k.Security.CurrentMode()),
 			}, nil
@@ -79,7 +82,7 @@ var securityCommands = map[string]command{
 				return nil, err
 			}
 			return MessageResult{
-				Text: fmt.Sprintf("Usuário '%s' cadastrado com sucesso (UID: %d, Grupo: '%s').", u.Username, u.UID, u.Group),
+				Text: fmt.Sprintf("User '%s' created (UID: %d, group: '%s').", u.Name, u.UID, u.Group),
 			}, nil
 		},
 	},
@@ -95,7 +98,7 @@ var securityCommands = map[string]command{
 				return nil, err
 			}
 			return MessageResult{
-				Text: fmt.Sprintf("Grupo '%s' cadastrado com sucesso (GID: %d).", g.Name, g.GID),
+				Text: fmt.Sprintf("Group '%s' created (GID: %d).", g.Name, g.GID),
 			}, nil
 		},
 	},
@@ -103,15 +106,16 @@ var securityCommands = map[string]command{
 		usage: "chmod MODE PATH",
 		args:  [2]int{2, 2},
 		run: func(s *Shell, _ *pflag.FlagSet, args []string) (Result, error) {
-			perm, err := security.ParsePerm(args[0])
+			mode, err := fs.ParseMode(args[0])
 			if err != nil {
 				return nil, err
 			}
-			n, err := s.k.FS.Stat(args[1])
-			if err != nil {
+			if err := s.k.FS.Chmod(args[1], mode); err != nil {
 				return nil, err
 			}
-			return nil, s.k.Security.SetPermissions(n.Path, perm)
+			s.k.Security.Log(fmt.Sprintf("Permissions of '%s' changed to %s (%s) by '%s'",
+				args[1], mode, mode.Octal(), s.k.Security.CurrentUser().Name))
+			return nil, nil
 		},
 	},
 	"chown": {
@@ -121,19 +125,32 @@ var securityCommands = map[string]command{
 			if err := s.k.Security.RequireKernelMode("chown"); err != nil {
 				return nil, err
 			}
-			spec := args[0]
-			var user, group string
-			if idx := strings.Index(spec, ":"); idx != -1 {
-				user = spec[:idx]
-				group = spec[idx+1:]
-			} else {
-				user = spec
-			}
 			n, err := s.k.FS.Stat(args[1])
 			if err != nil {
 				return nil, err
 			}
-			return nil, s.k.Security.SetOwner(n.Path, user, group)
+			userName, groupName, hasGroup := strings.Cut(args[0], ":")
+			uid, gid := n.UID, n.GID
+			if userName != "" {
+				u, err := s.k.Security.LookupUser(userName)
+				if err != nil {
+					return nil, err
+				}
+				uid = u.UID
+			}
+			if hasGroup && groupName != "" {
+				g, err := s.k.Security.LookupGroup(groupName)
+				if err != nil {
+					return nil, err
+				}
+				gid = g.GID
+			}
+			if err := s.k.FS.Chown(args[1], uid, gid); err != nil {
+				return nil, err
+			}
+			s.k.Security.Log(fmt.Sprintf("Owner of '%s' changed to %s:%s", n.Path,
+				s.k.Security.UserName(uid), s.k.Security.GroupName(gid)))
+			return nil, nil
 		},
 	},
 	"encrypt_file": {
@@ -147,30 +164,17 @@ var securityCommands = map[string]command{
 			if key == "" {
 				return nil, errors.New("--key is required")
 			}
-			target := args[0]
-			n, err := s.k.FS.Stat(target)
+			n, err := s.k.FS.Stat(args[0])
 			if err != nil {
 				return nil, err
 			}
-			if _, err := s.k.Security.CheckAccess(n.Path, security.ActionWrite); err != nil {
-				return nil, err
-			}
-			data, err := s.k.FS.Read(n.Path)
+			cipher, err := s.k.Security.EncryptFile(n.Path, key)
 			if err != nil {
 				return nil, err
 			}
-			cipher, err := security.EncryptData(data, key)
-			if err != nil {
-				return nil, err
-			}
-			if err := s.k.FS.Overwrite(n.Path, cipher); err != nil {
-				return nil, err
-			}
-			s.k.Security.SetFileEncrypted(n.Path, true)
-			preview := security.FormatCipherPreview(cipher)
 			return EncryptResult{
 				Path:      n.Path,
-				CipherHex: preview,
+				CipherHex: security.FormatCipherPreview(cipher),
 			}, nil
 		},
 	},
@@ -185,26 +189,13 @@ var securityCommands = map[string]command{
 			if key == "" {
 				return nil, errors.New("--key is required")
 			}
-			target := args[0]
-			n, err := s.k.FS.Stat(target)
+			n, err := s.k.FS.Stat(args[0])
 			if err != nil {
 				return nil, err
 			}
-			if _, err := s.k.Security.CheckAccess(n.Path, security.ActionWrite); err != nil {
+			if err := s.k.Security.DecryptFile(n.Path, key); err != nil {
 				return nil, err
 			}
-			cipher, err := s.k.FS.Read(n.Path)
-			if err != nil {
-				return nil, err
-			}
-			plain, err := security.DecryptData(cipher, key)
-			if err != nil {
-				return nil, err
-			}
-			if err := s.k.FS.Overwrite(n.Path, plain); err != nil {
-				return nil, err
-			}
-			s.k.Security.SetFileEncrypted(n.Path, false)
 			return DecryptResult{Path: n.Path}, nil
 		},
 	},
@@ -216,7 +207,7 @@ var securityCommands = map[string]command{
 			if len(args) == 1 {
 				target = args[0]
 			}
-			report, err := s.k.Security.Scan(s.k.FS, s.k.Device, target)
+			report, err := s.k.Security.Scan(target)
 			if err != nil {
 				return nil, err
 			}
@@ -246,7 +237,7 @@ var securityCommands = map[string]command{
 				return nil, err
 			}
 			return MessageResult{
-				Text: fmt.Sprintf("Bloco físico %d corrompido diretamente.", b),
+				Text: fmt.Sprintf("Physical block %d overwritten directly.", b),
 			}, nil
 		},
 	},
@@ -262,24 +253,14 @@ var securityCommands = map[string]command{
 				return nil, err
 			}
 			return MessageResult{
-				Text: fmt.Sprintf("Bloco físico %d do arquivo '%s' modificado diretamente (sem atualização de hash oficial).", b, args[0]),
+				Text: fmt.Sprintf("Physical block %d of '%s' modified directly (official hash not updated).", b, args[0]),
 			}, nil
 		},
 	},
 	"sec_status": {
 		usage: "sec_status",
 		run: func(s *Shell, _ *pflag.FlagSet, _ []string) (Result, error) {
-			u := s.k.Security.CurrentUser()
-			return SecurityStatusResult{
-				CurrentUser:    u.Username,
-				CurrentGroup:   u.Group,
-				Mode:           s.k.Security.CurrentMode(),
-				Users:          s.k.Security.Users(),
-				Groups:         s.k.Security.Groups(),
-				EncryptedCount: len(s.k.Security.State().EncryptedFiles),
-				TrackedBlocks:  s.k.Security.BlockHashesCount(),
-				AuditLogs:      s.k.Security.AuditLogs(),
-			}, nil
+			return SecurityStatus(s.k), nil
 		},
 	},
 }

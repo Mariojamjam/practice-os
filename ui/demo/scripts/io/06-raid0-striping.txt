@@ -1,0 +1,11 @@
+# preset: stage2
+# flags: --raid-level 0
+# RAID 0: striping without redundancy, where one failed disk loses data.
+#
+# Blocks are spread over every disk with no parity: capacity and speed
+# grow, but after Disk 2 fails the file cannot be read back.
+io_trace off
+create /f.txt --size 8KB
+raid_status /f.txt
+fail_disk 2
+read_file /f.txt

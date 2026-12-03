@@ -1,7 +1,6 @@
 package security
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -10,134 +9,137 @@ import (
 )
 
 var (
-	// ErrUserNotFound is returned when attempting to access a non-existent user.
+	// ErrUserNotFound means no account has that name.
 	ErrUserNotFound = errors.New("user not found")
-	// ErrUserExists is returned when attempting to create a user that already exists.
+	// ErrUserExists means the account name is taken.
 	ErrUserExists = errors.New("user already exists")
-	// ErrInvalidPassword is returned when an invalid password is provided.
+	// ErrInvalidPassword means the password does not match.
 	ErrInvalidPassword = errors.New("invalid password")
-	// ErrGroupNotFound is returned when a referenced group does not exist.
+	// ErrGroupNotFound means no group has that name.
 	ErrGroupNotFound = errors.New("group not found")
-	// ErrGroupExists is returned when attempting to create a group that already exists.
+	// ErrGroupExists means the group name is taken.
 	ErrGroupExists = errors.New("group already exists")
+	// ErrPasswordRequired means login was attempted without a password.
+	ErrPasswordRequired = errors.New("a password is required")
 )
 
-// HashPassword computes a secure SHA-256 hash using the provided salt.
+// Guest is the session after logout: an unprivileged user with no
+// account, who gets the "others" permission bits everywhere.
+var Guest = User{Name: "guest", UID: 65534, GID: 65534, Group: "guest"}
+
+// HashPassword returns hex(SHA-256(salt + ":" + password)).
 func HashPassword(password, salt string) string {
-	h := sha256.New()
-	h.Write([]byte(salt + ":" + password))
-	return hex.EncodeToString(h.Sum(nil))
+	h := sha256.Sum256([]byte(salt + ":" + password))
+	return hex.EncodeToString(h[:])
 }
 
-// GenerateSalt creates a cryptographically random 16-character hexadecimal salt.
-func GenerateSalt() string {
+// newSalt returns 8 bytes from the seeded source as hex.
+func (m *Manager) newSalt() string {
 	b := make([]byte, 8)
-	_, _ = rand.Read(b)
+	for i := range b {
+		b[i] = byte(m.rng.Uint32())
+	}
 	return hex.EncodeToString(b)
 }
 
-// Login authenticates a user and switches the system execution mode accordingly.
-// If password is empty and in demo/script execution, the user's registered password
-// is accepted for automation convenience.
-func (m *Manager) Login(username, password string) (*User, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	u, ok := m.users[username]
-	if !ok {
-		m.logAuditLocked(fmt.Sprintf("Falha de autenticação: usuário '%s' não encontrado", username))
-		return nil, ErrUserNotFound
+// Login authenticates a user by password and makes it the session's user.
+func (m *Manager) Login(name, password string) (User, error) {
+	if password == "" {
+		return User{}, ErrPasswordRequired
 	}
+	u, ok := m.users[name]
+	if !ok {
+		m.Log(fmt.Sprintf("Authentication failed: user '%s' not found", name))
+		return User{}, ErrUserNotFound
+	}
+	if HashPassword(password, u.Salt) != u.Hash {
+		m.Log(fmt.Sprintf("Authentication failed: wrong password for user '%s'", name))
+		return User{}, ErrInvalidPassword
+	}
+	m.session = u
+	m.applyCred()
+	m.Log(fmt.Sprintf("Authenticated. User: '%s' | Group: '%s' | Mode: %s", u.Name, u.Group, m.CurrentMode()))
+	return u, nil
+}
 
-	if password != "" {
-		expected := HashPassword(password, u.Salt)
-		if expected != u.Password {
-			m.logAuditLocked(fmt.Sprintf("Falha de autenticação: senha incorreta para usuário '%s'", username))
-			return nil, ErrInvalidPassword
+// Logout ends the session: until the next login the session is the
+// unprivileged guest.
+func (m *Manager) Logout() User {
+	prev := m.session
+	m.session = Guest
+	m.applyCred()
+	m.Log(fmt.Sprintf("Session closed for '%s'. Now 'guest' | Mode: %s", prev.Name, m.CurrentMode()))
+	return prev
+}
+
+// AddUser creates an account in group (created if missing). An empty
+// password becomes "password".
+func (m *Manager) AddUser(name, group, password string) (User, error) {
+	if _, exists := m.users[name]; exists {
+		return User{}, ErrUserExists
+	}
+	g, ok := m.groups[group]
+	if !ok {
+		var err error
+		if g, err = m.AddGroup(group); err != nil {
+			return User{}, err
 		}
 	}
-
-	m.currentUser = u
-	if u.Username == "root" {
-		m.mode = ModeKernel
-	} else {
-		m.mode = ModeUser
-	}
-
-	m.logAuditLocked(fmt.Sprintf("Autenticado com sucesso. Usuário: '%s' | Grupo: '%s' | Modo: %s", u.Username, u.Group, m.mode))
-	return &u, nil
-}
-
-// Logout resets the active session back to root (kernel mode).
-func (m *Manager) Logout() User {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	prev := m.currentUser
-	root := m.users["root"]
-	m.currentUser = root
-	m.mode = ModeKernel
-	m.logAuditLocked(fmt.Sprintf("Sessão encerrada para '%s'. Retornado para 'root' | Modo: MODO_KERNEL", prev.Username))
-	return root
-}
-
-// AddUser creates a new user account with a salted SHA-256 password hash.
-func (m *Manager) AddUser(username, group, password string) (*User, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	if _, exists := m.users[username]; exists {
-		return nil, ErrUserExists
-	}
-
-	grp, ok := m.groups[group]
-	if !ok {
-		// Auto-register group if not existing
-		gid := 1000 + len(m.groups)
-		grp = Group{GID: gid, Name: group}
-		m.groups[group] = grp
-	}
-
 	if password == "" {
 		password = "password"
 	}
-	salt := GenerateSalt()
-	uid := 1000 + len(m.users)
-
-	u := User{
-		UID:      uid,
-		Username: username,
-		GID:      grp.GID,
-		Group:    grp.Name,
-		Salt:     salt,
-		Password: HashPassword(password, salt),
+	salt := m.newSalt()
+	u := User{Name: name, UID: m.nextUID(), GID: g.GID, Group: g.Name, Salt: salt, Hash: HashPassword(password, salt)}
+	m.users[name] = u
+	if err := m.save(); err != nil {
+		delete(m.users, name)
+		return User{}, fmt.Errorf("saving the account database: %w", err)
 	}
-	m.users[username] = u
-	m.logAuditLocked(fmt.Sprintf("Novo usuário cadastrado: '%s' (UID: %d, Grupo: '%s')", username, uid, group))
-	return &u, nil
+	m.Log(fmt.Sprintf("New user: '%s' (UID: %d, group: '%s')", name, u.UID, g.Name))
+	return u, nil
 }
 
-// AddGroup creates a new user group.
-func (m *Manager) AddGroup(name string) (*Group, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
+// AddGroup creates a group.
+func (m *Manager) AddGroup(name string) (Group, error) {
 	if _, exists := m.groups[name]; exists {
-		return nil, ErrGroupExists
+		return Group{}, ErrGroupExists
 	}
-
-	gid := 1000 + len(m.groups)
-	g := Group{GID: gid, Name: name}
+	g := Group{Name: name, GID: m.nextGID()}
 	m.groups[name] = g
-	m.logAuditLocked(fmt.Sprintf("Novo grupo cadastrado: '%s' (GID: %d)", name, gid))
-	return &g, nil
+	if err := m.save(); err != nil {
+		delete(m.groups, name)
+		return Group{}, fmt.Errorf("saving the account database: %w", err)
+	}
+	m.Log(fmt.Sprintf("New group: '%s' (GID: %d)", name, g.GID))
+	return g, nil
 }
 
-// Users returns all registered users sorted by UID.
-func (m *Manager) Users() []User {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
+// LookupUser returns the account called name.
+func (m *Manager) LookupUser(name string) (User, error) {
+	u, ok := m.users[name]
+	if !ok {
+		return User{}, fmt.Errorf("%w: %s", ErrUserNotFound, name)
+	}
+	return u, nil
+}
 
+// LookupGroup returns the group called name.
+func (m *Manager) LookupGroup(name string) (Group, error) {
+	g, ok := m.groups[name]
+	if !ok {
+		return Group{}, fmt.Errorf("%w: %s", ErrGroupNotFound, name)
+	}
+	return g, nil
+}
+
+// UserName returns the name of uid, or the number when no account has it.
+func (m *Manager) UserName(uid uint16) string { return m.userName(uid) }
+
+// GroupName returns the name of gid, or the number when no group has it.
+func (m *Manager) GroupName(gid uint16) string { return m.groupName(gid) }
+
+// Users returns every account, by UID.
+func (m *Manager) Users() []User {
 	out := make([]User, 0, len(m.users))
 	for _, u := range m.users {
 		out = append(out, u)
@@ -146,15 +148,32 @@ func (m *Manager) Users() []User {
 	return out
 }
 
-// Groups returns all registered groups sorted by GID.
+// Groups returns every group, by GID.
 func (m *Manager) Groups() []Group {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-
 	out := make([]Group, 0, len(m.groups))
 	for _, g := range m.groups {
 		out = append(out, g)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].GID < out[j].GID })
 	return out
+}
+
+func (m *Manager) nextUID() uint16 {
+	next := uint16(1000)
+	for _, u := range m.users {
+		if u.UID >= next {
+			next = u.UID + 1
+		}
+	}
+	return next
+}
+
+func (m *Manager) nextGID() uint16 {
+	next := uint16(1000)
+	for _, g := range m.groups {
+		if g.GID >= next {
+			next = g.GID + 1
+		}
+	}
+	return next
 }

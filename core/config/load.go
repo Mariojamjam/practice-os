@@ -45,6 +45,7 @@ type Overrides struct {
 	Alloc       *string
 	Device      *string
 	Disks       *int
+	RAIDLevel   *int
 	Scheduler   *string
 	Head        *int
 	DynamicSize *int64
@@ -172,6 +173,9 @@ func applyOverrides(cfg *Config, o Overrides) {
 	}
 	if o.Disks != nil {
 		cfg.RAID.Disks = *o.Disks
+	}
+	if o.RAIDLevel != nil {
+		cfg.RAID.Level = *o.RAIDLevel
 	}
 	if o.Scheduler != nil {
 		cfg.IO.Scheduler = *o.Scheduler

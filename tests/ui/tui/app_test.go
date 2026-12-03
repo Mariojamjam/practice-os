@@ -63,20 +63,21 @@ func TestCommandsRunThroughTheShell(t *testing.T) {
 
 func TestTabs(t *testing.T) {
 	a, _ := newApp(t, func(*config.Config) {})
-	if got := strings.Join(a.Tabs(), ","); got != "FS,I/O,RAID/SSD" || a.Tab() != tui.TabFS {
+	if got := strings.Join(a.Tabs(), ","); got != "FS,I/O,RAID/SSD,Security,Memory,Processes" || a.Tab() != tui.TabFS {
 		t.Fatalf("tabs %s, active %s", got, a.Tab())
 	}
 	a.Update(key(tea.KeyTab))
 	if a.Tab() != tui.TabIO {
 		t.Errorf("after tab: %s", a.Tab())
 	}
-	a.Update(key(tea.KeyTab))
-	a.Update(key(tea.KeyTab))
+	for range len(a.Tabs()) - 1 {
+		a.Update(key(tea.KeyTab))
+	}
 	if a.Tab() != tui.TabFS {
 		t.Errorf("tab must wrap around: %s", a.Tab())
 	}
 	a.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
-	if a.Tab() != tui.TabRAID {
+	if a.Tab() != tui.TabProcesses {
 		t.Errorf("after shift+tab: %s", a.Tab())
 	}
 }
@@ -141,6 +142,44 @@ func TestRAIDFailureIsLogged(t *testing.T) {
 	a.Exec("rebuild")
 	if !logHas(a, "Disk 2 replaced") {
 		t.Error("rebuild not reported")
+	}
+}
+
+// The log scrolls with the mouse wheel and shift+arrows, for keyboards
+// without page keys.
+func TestScrollLog(t *testing.T) {
+	const welcome = "Welcome to practice-os"
+	visible := func(a *tui.App) bool { return strings.Contains(a.View().Content, welcome) }
+	scroll := func(name string, up, down tea.Msg) {
+		t.Run(name, func(t *testing.T) {
+			a, _ := newApp(t, func(*config.Config) {})
+			a.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+			for range 20 {
+				a.Exec("pwd")
+			}
+			if visible(a) {
+				t.Fatal("welcome line still visible: the log is not long enough")
+			}
+			for range 100 {
+				a.Update(up)
+			}
+			if !visible(a) {
+				t.Error("scrolling up did not reach the top of the log")
+			}
+			for range 100 {
+				a.Update(down)
+			}
+			if visible(a) {
+				t.Error("scrolling down did not leave the top of the log")
+			}
+		})
+	}
+	scroll("wheel", tea.MouseWheelMsg{Button: tea.MouseWheelUp}, tea.MouseWheelMsg{Button: tea.MouseWheelDown})
+	scroll("shift+arrows", tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModShift}, tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift})
+
+	a, _ := newApp(t, func(*config.Config) {})
+	if a.View().MouseMode != tea.MouseModeCellMotion {
+		t.Error("mouse events are not enabled")
 	}
 }
 
@@ -212,4 +251,26 @@ func ansiStrip(s string) string {
 		}
 	}
 	return b.String()
+}
+
+func TestStateTabs(t *testing.T) {
+	a, _ := newApp(t, func(*config.Config) {})
+	for _, line := range []string{
+		`create_process --name Editor --size 8KB --type normal`,
+		`mutex_lock --process Editor --thread T1 --mutex m`,
+	} {
+		typeText(a, line)
+		a.Update(key(tea.KeyEnter))
+	}
+	want := map[string]string{
+		tui.TabSecurity:  "Active user: 'root'",
+		tui.TabMemory:    "Editor",
+		tui.TabProcesses: "m : [LOCKED by T1",
+	}
+	for range a.Tabs() {
+		a.Update(key(tea.KeyTab))
+		if w, ok := want[a.Tab()]; ok && !strings.Contains(ansiStrip(a.View().Content), w) {
+			t.Errorf("%s tab lacks %q:\n%s", a.Tab(), w, ansiStrip(a.View().Content))
+		}
+	}
 }

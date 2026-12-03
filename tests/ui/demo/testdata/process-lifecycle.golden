@@ -1,0 +1,51 @@
+=== process-lifecycle: Process life cycle: new, ready, running and terminated. [preset stage5] ===
+
+> create_process --name "A" --burst 3ms --priority 1
+[PROCESS CREATED] PID: 101 | Name: A | Priority: 1 (high)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : none
+CPU burst     : 3ms | Arrival: 0ms
+Initial state : READY
+
+> create_process --name "B" --burst 2ms --priority 2
+[PROCESS CREATED] PID: 102 | Name: B | Priority: 2 (low)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : none
+CPU burst     : 2ms | Arrival: 0ms
+Initial state : READY
+
+> ps
+[PROCESS TABLE] CPU clock: t=0ms
+- PID 101 | A                  | Type: normal   | Prio: 1 | Burst: 3ms (left: 3ms) | State: READY
+- PID 102 | B                  | Type: normal   | Prio: 2 | Burst: 2ms (left: 2ms) | State: READY
+
+> schedule --algorithm Priority_RR --quantum 2ms
+Initial ready queue:
+- Priority 1 (high): [PID 101 (Burst 3ms)]
+- Priority 2 (low): [PID 102 (Burst 2ms)]
+
+--- CPU TIMELINE ---
+[0ms - 2ms] Running PID 101 | quantum 2ms expired -> back to queue P1
+[2ms - 3ms] Running PID 101 | PID 101 TERMINATED! (queue P1 EMPTY)
+[3ms - 5ms] Running PID 102 | PID 102 TERMINATED! (queue P2 EMPTY)
+
+=================== FINAL SCHEDULER METRICS ===================
++----------+------------+---------------+-------------------+---------------------+
+| Process  | Priority   | Arrival time  | Waiting time (WT) | Turnaround time(TAT)|
++----------+------------+---------------+-------------------+---------------------+
+| PID 101  |     1      |       0 ms    |          0 ms     |           3 ms      |
+| PID 102  |     2      |       0 ms    |          3 ms     |           5 ms      |
++----------+------------+---------------+-------------------+---------------------+
+
+* Average waiting time (AWT)    : 1.50 ms
+* Average turnaround time (ATT) : 4.00 ms
+* Context switches              : 1
+* CPU utilization               : 100%
+* Paging during execution       : 0 hits | 5 page faults
+================================================================
+
+> ps
+[PROCESS TABLE] CPU clock: t=5ms
+- PID 101 | A                  | Type: normal   | Prio: 1 | Burst: 3ms (left: 0ms) | State: TERMINATED
+- PID 102 | B                  | Type: normal   | Prio: 2 | Burst: 2ms (left: 0ms) | State: TERMINATED
+

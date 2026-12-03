@@ -165,3 +165,36 @@ func TestFlushed(t *testing.T) {
 		t.Errorf("io_flush: Flushed = %+v", f)
 	}
 }
+
+// Looking at the disk must not change it: status commands queue no I/O and
+// raise no RAID events, even on a degraded array.
+func TestStatusCommandsIssueNoIO(t *testing.T) {
+	s := shellWith(t, func(c *config.Config) {
+		c.IO.Device, c.Disk.Blocks, c.Disk.Tracks = config.DeviceRAID, 32, 32
+		c.RAID.Level, c.RAID.Disks = 5, 3
+		c.IO.Defer = true
+	})
+	exec(t, s, "mkdir /d")
+	exec(t, s, "create /d/f --size 8KB")
+	exec(t, s, "fail_disk 2")
+	exec(t, s, "io_flush")
+	for _, line := range []string{"fs_status --details", "raid_status", "raid_status /d/f"} {
+		exec(t, s, line)
+		if q := exec(t, s, "io_queue").(shell.IOResult); len(q.Flushes) != 0 {
+			t.Errorf("%s queued I/O: %+v", line, q.Flushes)
+		}
+	}
+}
+
+func TestRAIDStatusOnUnreadableArray(t *testing.T) {
+	s := shellWith(t, func(c *config.Config) {
+		c.IO.Device, c.Disk.Blocks, c.Disk.Tracks = config.DeviceRAID, 32, 32
+		c.RAID.Level, c.RAID.Disks = 0, 2
+	})
+	exec(t, s, "mkdir /d")
+	exec(t, s, "fail_disk 2")
+	r := exec(t, s, "raid_status").(shell.RAIDStatusResult)
+	if r.Unreadable == "" || !r.Disks[1].Failed || len(r.Stripes) != 0 {
+		t.Errorf("raid_status = %+v", r)
+	}
+}

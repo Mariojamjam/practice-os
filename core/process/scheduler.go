@@ -49,6 +49,7 @@ type TimelineEvent struct {
 	QuantumMs   int64
 	UnblockAtMs int64
 	SyscallName string
+	IODetail    string
 	PreemptedBy int
 	QueueEmpty  bool
 }
@@ -79,6 +80,16 @@ type ProcessMetric struct {
 	TurnaroundMs int64
 }
 
+// MutexWait describes a process blocked on a mutex when the scheduler
+// stopped.
+type MutexWait struct {
+	PID         int
+	Name        string
+	Mutex       string
+	OwnerPID    int
+	OwnerThread string
+}
+
 // ScheduleReport is the complete output of a scheduling run.
 type ScheduleReport struct {
 	Algorithm       ScheduleAlgorithm
@@ -94,6 +105,9 @@ type ScheduleReport struct {
 	CPUBusyMs       int64
 	PageHits        int
 	PageFaults      int
+	// Deadlock lists the processes left blocked on mutexes when nothing
+	// else could run; the run stopped there and they have no metrics.
+	Deadlock []MutexWait
 }
 
 // ParseScheduleAlgorithm normalizes algorithm names (case-insensitive).
@@ -166,15 +180,17 @@ func (m *Manager) Schedule(alg ScheduleAlgorithm, quantumMs int64) (ScheduleRepo
 	var lastDispatchedPID int
 	var contextSwitches int
 	var pageHits, pageFaults int
+	var deadlock []MutexWait
 
 	const maxTicks = 100000
 	for tickCount := 0; tickCount < maxTicks && hasIncomplete(runnable); tickCount++ {
 		// 1. Process I/O syscall completions at tick t.
 		for _, p := range runnable {
-			if p.State == StateBlocked && t >= p.UnblockAtMs {
+			if p.State == StateBlocked && p.WaitingMutex == "" && t >= p.UnblockAtMs {
+				p.BlockedMs += p.Syscall.DurationMs
 				p.State = StateReady
 				p.BlockedReason = ""
-				p.Transitions = append(p.Transitions, fmt.Sprintf("%s -> %s (E/S concluída)", StateBlocked, StateReady))
+				p.Transitions = append(p.Transitions, fmt.Sprintf("%s -> %s (I/O done)", StateBlocked, StateReady))
 				qk := queueKey(p, normAlg)
 				queues[qk] = append(queues[qk], p)
 				timeline = append(timeline, TimelineEvent{
@@ -244,16 +260,12 @@ func (m *Manager) Schedule(alg ScheduleAlgorithm, quantumMs int64) (ScheduleRepo
 				quantumUsed = 0
 			}
 		}
+		if current == nil && !pendingWork(runnable) {
+			deadlock = m.mutexWaits(runnable)
+			break
+		}
 
 		// 4. Advance 1ms of simulated time.
-		for _, p := range runnable {
-			switch p.State {
-			case StateReady:
-				p.ReadyWaitMs++
-			case StateBlocked:
-				p.BlockedMs++
-			}
-		}
 		t++
 
 		if current == nil {
@@ -290,9 +302,7 @@ func (m *Manager) Schedule(alg ScheduleAlgorithm, quantumMs int64) (ScheduleRepo
 		// 5. Evaluate completion, syscall block, or quantum expiration.
 		switch {
 		case current.RemainingMs == 0:
-			current.State = StateDone
-			current.FinishMs = t
-			current.Transitions = append(current.Transitions, fmt.Sprintf("%s -> %s", StateRunning, StateDone))
+			m.finish(current, t)
 			qEmpty := normAlg != SchedRR && len(queues[current.Priority]) == 0 && !hasActiveInPriority(runnable, current.Priority)
 			timeline = append(timeline, TimelineEvent{
 				Kind:        EventSlice,
@@ -322,6 +332,7 @@ func (m *Manager) Schedule(alg ScheduleAlgorithm, quantumMs int64) (ScheduleRepo
 				Reason:      SliceSyscall,
 				UnblockAtMs: current.UnblockAtMs,
 				SyscallName: current.Syscall.Name,
+				IODetail:    m.syscallIO(current),
 			})
 			current = nil
 
@@ -358,8 +369,14 @@ func (m *Manager) Schedule(alg ScheduleAlgorithm, quantumMs int64) (ScheduleRepo
 	var metrics []ProcessMetric
 	var sumWT, sumTAT int64
 	for _, p := range runnable {
+		if p.State != StateDone {
+			continue
+		}
 		tat := p.FinishMs - p.ArrivalMs
-		wt := p.ReadyWaitMs
+		// Waiting time is the part of the turnaround spent neither on the
+		// CPU nor blocked on I/O, including time spent ready before this
+		// run (for example while other commands advanced the clock).
+		wt := max(tat-p.BurstMs-p.BlockedMs, 0)
 		metrics = append(metrics, ProcessMetric{
 			PID:          p.PID,
 			Name:         p.Name,
@@ -375,7 +392,7 @@ func (m *Manager) Schedule(alg ScheduleAlgorithm, quantumMs int64) (ScheduleRepo
 		sumTAT += tat
 	}
 
-	n := float64(len(metrics))
+	n := float64(max(len(metrics), 1))
 	cpuUtil := 0.0
 	if totalTime > 0 {
 		cpuUtil = float64(cpuBusyMs) * 100 / float64(totalTime)
@@ -395,7 +412,37 @@ func (m *Manager) Schedule(alg ScheduleAlgorithm, quantumMs int64) (ScheduleRepo
 		CPUBusyMs:       cpuBusyMs,
 		PageHits:        pageHits,
 		PageFaults:      pageFaults,
+		Deadlock:        deadlock,
 	}, nil
+}
+
+// pendingWork reports whether an idle CPU will get work later: a process
+// still to arrive or one waiting for I/O. Processes blocked on mutexes
+// only wake when another thread unlocks, which cannot happen while no
+// process runs.
+func pendingWork(procs []*PCB) bool {
+	for _, p := range procs {
+		if p.State == StateNew || (p.State == StateBlocked && p.WaitingMutex == "") {
+			return true
+		}
+	}
+	return false
+}
+
+// mutexWaits describes the processes blocked on mutexes.
+func (m *Manager) mutexWaits(procs []*PCB) []MutexWait {
+	var out []MutexWait
+	for _, p := range procs {
+		if p.State != StateBlocked || p.WaitingMutex == "" {
+			continue
+		}
+		w := MutexWait{PID: p.PID, Name: p.Name, Mutex: p.WaitingMutex}
+		if mx, ok := m.mutexes[p.WaitingMutex]; ok {
+			w.OwnerPID, w.OwnerThread = mx.OwnerPID, mx.OwnerTID
+		}
+		out = append(out, w)
+	}
+	return out
 }
 
 func queueKey(p *PCB, alg ScheduleAlgorithm) int {

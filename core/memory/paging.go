@@ -2,6 +2,7 @@ package memory
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -45,7 +46,12 @@ type VictimInfo struct {
 	Frame         int
 	AgeMs         int64
 	LoadedAt      int64
+	IdleAccesses  int64
 	SecondChances []string
+	// WrittenToSwap is true when the page was dirty (or had no copy) and
+	// was written to SwapSlot; a clean page is just dropped.
+	WrittenToSwap bool
+	SwapSlot      int64
 }
 
 // StepResult is the full execution trace of a simulated CPU memory reference.
@@ -68,6 +74,7 @@ type SwapSummary struct {
 	PID         int
 	ProcessName string
 	LogicalPage int
+	Slot        int64
 }
 
 // VirtualStatusReport summarizes dynamic RAM, page tables, swap, and stats.
@@ -200,8 +207,9 @@ func (m *Manager) TerminateProcess(name string) (TerminateResult, error) {
 
 	removedSwaps := 0
 	prefix := fmt.Sprintf("%d:", p.PID)
-	for k := range m.swap {
+	for k, e := range m.swap {
 		if strings.HasPrefix(k, prefix) {
+			m.swapUsed[e.Slot] = false
 			delete(m.swap, k)
 			removedSwaps++
 		}
@@ -272,7 +280,7 @@ func (m *Manager) ExecuteStep(procName, instruction string, pageOverride *int) (
 
 	upper := strings.ToUpper(instruction)
 	writeAccess := strings.Contains(upper, "STORE") || strings.Contains(upper, "WRITE") || strings.Contains(upper, "MODIFY")
-	return m.accessPage(p, page, instruction, m.clockMs+15, writeAccess)
+	return m.accessPage(p, page, instruction, m.clockMs+1, writeAccess)
 }
 
 // AccessPageAt performs a dynamic page reference for procName at simulated
@@ -286,7 +294,7 @@ func (m *Manager) AccessPageAt(procName string, logicalPage int, atMs int64, wri
 	if p.Type != TypeNormal {
 		return StepResult{}, fmt.Errorf("process '%s' uses contiguous reserved memory, not paging", procName)
 	}
-	return m.accessPage(p, logicalPage, fmt.Sprintf("ACCESS Página %d", logicalPage), atMs, writeAccess)
+	return m.accessPage(p, logicalPage, fmt.Sprintf("ACCESS page %d", logicalPage), atMs, writeAccess)
 }
 
 func (m *Manager) accessPage(p *Process, page int, instruction string, atMs int64, writeAccess bool) (StepResult, error) {
@@ -302,10 +310,11 @@ func (m *Manager) accessPage(p *Process, page int, instruction string, atMs int6
 	pe := &p.Pages[page]
 	if pe.Present {
 		m.pageHits++
+		pe.LastUse = m.accessTick
 		pe.LastAccessMs = m.clockMs
 		pe.Referenced = true
 		if writeAccess {
-			pe.Dirty = true
+			m.store(pe.Frame, pe)
 		}
 		return StepResult{
 			ProcessName: p.Name,
@@ -319,18 +328,27 @@ func (m *Manager) accessPage(p *Process, page int, instruction string, atMs int6
 		}, nil
 	}
 
-	// Page fault path.
-	m.pageFaults++
-	swapKey := fmt.Sprintf("%d:%d", p.PID, page)
-	_, restored := m.swap[swapKey]
-	if restored {
-		delete(m.swap, swapKey)
-		m.swapIns++
-	}
-
+	// Page fault path: find a frame first (evicting if RAM is full), then
+	// fill it from swap or with the page's initial image.
 	freeFrame := m.findFreeFrame()
-	if freeFrame >= 0 {
-		m.bindFrame(freeFrame, p, pe, writeAccess)
+	var victim *VictimInfo
+	if freeFrame < 0 {
+		v, err := m.evictFrame()
+		if err != nil {
+			return StepResult{}, err
+		}
+		victim, freeFrame = &v, v.Frame
+	}
+	m.pageFaults++
+	restored, err := m.loadPage(freeFrame, p, pe)
+	if err != nil {
+		return StepResult{}, err
+	}
+	m.bindFrame(freeFrame, p, pe)
+	if writeAccess {
+		m.store(freeFrame, pe)
+	}
+	if victim == nil {
 		return StepResult{
 			ProcessName:  p.Name,
 			PID:          p.PID,
@@ -344,26 +362,51 @@ func (m *Manager) accessPage(p *Process, page int, instruction string, atMs int6
 		}, nil
 	}
 
-	// RAM full: evict a victim according to configured replacement algorithm.
-	victim := m.evictFrame()
-	m.bindFrame(victim.Frame, p, pe, writeAccess)
 	return StepResult{
 		ProcessName:  p.Name,
 		PID:          p.PID,
 		Instruction:  instruction,
 		LogicalPage:  page,
 		Hit:          false,
-		Frame:        victim.Frame,
+		Frame:        freeFrame,
 		Replaced:     true,
 		RestoredSwap: restored,
 		Algorithm:    m.cfg.Algorithm,
-		Victim:       &victim,
+		Victim:       victim,
 		WriteAccess:  writeAccess,
 	}, nil
 }
 
+func swapKey(pid, page int) string { return fmt.Sprintf("%d:%d", pid, page) }
+
+// loadPage fills frame with page pe of p: from its swap slot when it has
+// one (a swap-in), otherwise with the page's initial image, a header naming
+// it followed by zeros.
+func (m *Manager) loadPage(frame int, p *Process, pe *PageEntry) (bool, error) {
+	if e, ok := m.swap[swapKey(p.PID, pe.LogicalPage)]; ok {
+		data, err := m.swapDev.Read(e.Slot)
+		if err != nil {
+			return false, err
+		}
+		copy(m.ram[frame], data)
+		m.swapIns++
+		return true, nil
+	}
+	clear(m.ram[frame])
+	copy(m.ram[frame], fmt.Sprintf("%s page %d\n", p.Name, pe.LogicalPage))
+	return false, nil
+}
+
+// store simulates a write to the page in frame: it changes the page's
+// bytes and sets its dirty bit.
+func (m *Manager) store(frame int, pe *PageEntry) {
+	const at = 64
+	copy(m.ram[frame][at:], fmt.Sprintf("written at access %d", m.accessTick))
+	pe.Dirty = true
+}
+
 // ParsePageFromInstruction extracts the logical page index from an instruction
-// string such as "LOAD_DATA Página 2" or "STORE Page 1".
+// string such as "LOAD_DATA page 2" or "STORE page 1".
 func ParsePageFromInstruction(instruction string) (int, error) {
 	fields := strings.Fields(instruction)
 	for i := len(fields) - 1; i >= 0; i-- {
@@ -384,7 +427,7 @@ func (m *Manager) findFreeFrame() int {
 	return -1
 }
 
-func (m *Manager) bindFrame(frame int, p *Process, pe *PageEntry, dirty bool) {
+func (m *Manager) bindFrame(frame int, p *Process, pe *PageEntry) {
 	m.frames[frame] = FrameSlot{
 		Frame:       frame,
 		Occupied:    true,
@@ -394,14 +437,17 @@ func (m *Manager) bindFrame(frame int, p *Process, pe *PageEntry, dirty bool) {
 	}
 	pe.Frame = frame
 	pe.Present = true
-	pe.InSwap = false
 	pe.Referenced = true
-	pe.Dirty = pe.Dirty || dirty
+	pe.Dirty = false // the frame now matches swap or the initial image
 	pe.LoadedAt = m.accessTick
+	pe.LastUse = m.accessTick
 	pe.LastAccessMs = m.clockMs
 }
 
-func (m *Manager) evictFrame() VictimInfo {
+// evictFrame frees the frame of a victim page. A dirty page, or one that
+// was modified but never saved, is written to its swap slot; a clean page
+// is dropped, since swap (or its initial image) already holds its bytes.
+func (m *Manager) evictFrame() (VictimInfo, error) {
 	var victimFrame int
 	var secondChances []string
 
@@ -418,44 +464,55 @@ func (m *Manager) evictFrame() VictimInfo {
 	victimProc := m.processes[slot.ProcessName]
 	victimPage := &victimProc.Pages[slot.LogicalPage]
 
-	ageMs := m.clockMs - victimPage.LastAccessMs
-	loadedAt := victimPage.LoadedAt
-
-	// Save evicted page into swap.
-	swapKey := fmt.Sprintf("%d:%d", victimProc.PID, victimPage.LogicalPage)
-	m.swap[swapKey] = SwapEntry{
-		PID:         victimProc.PID,
-		ProcessName: victimProc.Name,
-		LogicalPage: victimPage.LogicalPage,
-		Data:        []byte(fmt.Sprintf("swap:%s:p%d", victimProc.Name, victimPage.LogicalPage)),
-	}
-	m.swapOuts++
-
-	victimPage.Present = false
-	victimPage.Frame = -1
-	victimPage.InSwap = true
-	victimPage.Referenced = false
-	victimPage.Dirty = false
-
-	return VictimInfo{
+	info := VictimInfo{
 		PID:           victimProc.PID,
 		ProcessName:   victimProc.Name,
 		LogicalPage:   victimPage.LogicalPage,
 		Frame:         victimFrame,
-		AgeMs:         ageMs,
-		LoadedAt:      loadedAt,
+		IdleAccesses:  m.accessTick - victimPage.LastUse,
+		LoadedAt:      victimPage.LoadedAt,
 		SecondChances: secondChances,
+		SwapSlot:      -1,
 	}
+
+	if victimPage.Dirty {
+		key := swapKey(victimProc.PID, victimPage.LogicalPage)
+		e, ok := m.swap[key]
+		if !ok {
+			slot := slices.Index(m.swapUsed, false)
+			if slot < 0 {
+				return VictimInfo{}, fmt.Errorf("%w: %d pages", ErrSwapFull, len(m.swapUsed))
+			}
+			e = SwapEntry{PID: victimProc.PID, ProcessName: victimProc.Name, LogicalPage: victimPage.LogicalPage, Slot: int64(slot)}
+		}
+		if err := m.swapDev.Write(e.Slot, m.ram[victimFrame]); err != nil {
+			return VictimInfo{}, err
+		}
+		m.swapUsed[e.Slot] = true
+		m.swap[key] = e
+		m.swapOuts++
+		info.WrittenToSwap, info.SwapSlot = true, e.Slot
+	}
+	_, victimPage.InSwap = m.swap[swapKey(victimProc.PID, victimPage.LogicalPage)]
+	victimPage.Present = false
+	victimPage.Frame = -1
+	victimPage.Referenced = false
+	victimPage.Dirty = false
+	m.frames[victimFrame] = FrameSlot{Frame: victimFrame}
+	return info, nil
 }
 
+// pickVictimLRU evicts the page whose last use is the oldest in the global
+// access sequence. The sequence counts every reference, whichever command
+// made it, so recency never depends on how commands advance the clock.
 func (m *Manager) pickVictimLRU() int {
 	bestFrame := 0
-	var bestTime int64 = 1<<62 - 1
+	var best int64 = 1<<62 - 1
 	for i, f := range m.frames {
 		p := m.processes[f.ProcessName]
 		pe := p.Pages[f.LogicalPage]
-		if pe.LastAccessMs < bestTime {
-			bestTime = pe.LastAccessMs
+		if pe.LastUse < best {
+			best = pe.LastUse
 			bestFrame = i
 		}
 	}
@@ -487,7 +544,7 @@ func (m *Manager) pickVictimSecondChance() (int, []string) {
 		m.clockHand = (idx + 1) % n
 		if pe.Referenced {
 			pe.Referenced = false
-			spared = append(spared, fmt.Sprintf("%s Pág.%d (Moldura %d)", f.ProcessName, f.LogicalPage, idx))
+			spared = append(spared, fmt.Sprintf("%s page %d (frame %d)", f.ProcessName, f.LogicalPage, idx))
 			continue
 		}
 		return idx, spared
@@ -522,6 +579,7 @@ func (m *Manager) VirtualStatus() VirtualStatusReport {
 			PID:         sw.PID,
 			ProcessName: sw.ProcessName,
 			LogicalPage: sw.LogicalPage,
+			Slot:        sw.Slot,
 		})
 	}
 	sort.Slice(swaps, func(i, j int) bool {

@@ -67,15 +67,14 @@ func Result(r shell.Result, o Options) string {
 	case shell.WearResult:
 		wearResult(&b, r)
 	case shell.LoginResult:
-		b.WriteString("Senha: **********\n")
-		fmt.Fprintf(&b, "Autenticado com sucesso. Usuário: '%s' | Grupo: '%s' | Modo: %s\n", r.User, r.Group, r.Mode)
+		fmt.Fprintf(&b, "Authenticated. User: '%s' | Group: '%s' | Mode: %s\n", r.User, r.Group, r.Mode)
 	case shell.WhoamiResult:
-		fmt.Fprintf(&b, "Usuário: '%s' | Grupo: '%s' | Modo: %s\n", r.User, r.Group, r.Mode)
+		fmt.Fprintf(&b, "User: '%s' | Group: '%s' | Mode: %s\n", r.User, r.Group, r.Mode)
 	case shell.EncryptResult:
-		fmt.Fprintf(&b, "Arquivo '%s' criptografado com sucesso.\n", r.Path)
-		fmt.Fprintf(&b, "Conteúdo gravado nos blocos físicos: \"%s (Encrypted Ciphertext)\"\n", r.CipherHex)
+		fmt.Fprintf(&b, "File '%s' encrypted.\n", r.Path)
+		fmt.Fprintf(&b, "Written to the physical blocks: \"%s (encrypted ciphertext)\"\n", r.CipherHex)
 	case shell.DecryptResult:
-		fmt.Fprintf(&b, "Arquivo '%s' descriptografado com sucesso.\n", r.Path)
+		fmt.Fprintf(&b, "File '%s' decrypted.\n", r.Path)
 	case shell.ScanResult:
 		scanResult(&b, r)
 	case shell.SecurityStatusResult:
@@ -116,66 +115,59 @@ func Result(r shell.Result, o Options) string {
 func Error(err error) string {
 	var aclErr *security.ACLError
 	if errors.As(err, &aclErr) {
-		return renderACLCheck(aclErr.Check)
+		return aclCheck(aclErr)
 	}
 	var privErr *security.PrivilegeError
 	if errors.As(err, &privErr) {
-		return fmt.Sprintf("[NEGADO]: A operação '%s' é crítica e exige Modo Kernel (Superusuário/Root). Modo atual: %s\nTentativa não autorizada registrada nos logs do sistema.\n", privErr.Op, privErr.Mode)
+		return fmt.Sprintf("[DENIED]: operation '%s' is privileged and needs kernel mode (root). Current mode: %s\nUnauthorized attempt recorded in the system log.\n", privErr.Op, privErr.Mode)
 	}
 	return "error: " + err.Error() + "\n"
 }
 
-func renderACLCheck(c security.ACLCheckResult) string {
+func aclCheck(e *security.ACLError) string {
 	var b strings.Builder
-	b.WriteString("[SISTEMA DE SEGURANÇA - VERIFICAÇÃO DE ACL]\n")
-	fmt.Fprintf(&b, "Objeto      : %s\n", c.Object)
-	fmt.Fprintf(&b, "Proprietário: %s (Grupo: %s)\n", c.Owner, c.Group)
-	fmt.Fprintf(&b, "Permissões  : %s\n", c.PermStr)
-	fmt.Fprintf(&b, "Ação Pedida : %s\n\n", c.Action)
-	if !c.Granted {
-		fmt.Fprintf(&b, "[NEGADO]: O usuário '%s' não possui permissão de %s no objeto '%s'.\n",
-			c.User, strings.ToLower(string(c.ActionType)), c.Object)
-		b.WriteString("Tentativa não autorizada registrada nos logs do sistema.\n")
+	b.WriteString("[SECURITY - ACL CHECK]\n")
+	fmt.Fprintf(&b, "Object      : %s\n", e.Path)
+	fmt.Fprintf(&b, "Owner       : %s (group: %s)\n", e.Owner, e.Group)
+	fmt.Fprintf(&b, "Permissions : %s (%s)\n", e.Mode, e.Mode.Octal())
+	fmt.Fprintf(&b, "Requested   : %s by '%s' (group: %s)\n\n", strings.ToUpper(e.Need.String()), e.User, e.UserGroup)
+	if e.Need == fs.AccessOwner {
+		fmt.Fprintf(&b, "[DENIED]: only the owner of '%s' or root may do that; '%s' is not.\n", e.Path, e.User)
 	} else {
-		b.WriteString("[PERMITIDO]: Acesso concedido com sucesso.\n")
+		fmt.Fprintf(&b, "[DENIED]: user '%s' has no %s permission on '%s'.\n", e.User, e.Need, e.Path)
 	}
+	b.WriteString("Unauthorized attempt recorded in the system log.\n")
 	return b.String()
 }
 
 func scanResult(b *strings.Builder, r shell.ScanResult) {
-	b.WriteString("[MÓDULO DE SEGURANÇA - VARREDURA DE INTEGRIDADE]\n")
-	fmt.Fprintf(b, "Analisando %d arquivos em busca de assinaturas maliciosas e hashes corrompidos...\n", r.FilesAnalyzed)
+	b.WriteString("[SECURITY - INTEGRITY SCAN]\n")
+	fmt.Fprintf(b, "Scanning %d files for malicious signatures and corrupted hashes...\n", r.FilesAnalyzed)
 	for _, e := range r.Entries {
 		fmt.Fprintf(b, "- %-25s : %s\n", e.Path, e.Status)
 		if e.Details != "" {
-			fmt.Fprintf(b, "  Resultado: %s\n", e.Details)
+			fmt.Fprintf(b, "  Result: %s\n", e.Details)
 		}
 	}
 }
 
 func securityStatus(b *strings.Builder, r shell.SecurityStatusResult) {
-	b.WriteString("[STATUS DE SEGURANÇA DO SISTEMA]\n")
-	fmt.Fprintf(b, "Usuário Ativo: '%s' | Grupo: '%s' | Modo: %s\n", r.CurrentUser, r.CurrentGroup, r.Mode)
-	fmt.Fprintf(b, "Usuários cadastrados (%d): ", len(r.Users))
-	var uNames []string
+	b.WriteString("[SECURITY STATUS]\n")
+	fmt.Fprintf(b, "Active user: '%s' | Group: '%s' | Mode: %s\n", r.CurrentUser, r.CurrentGroup, r.Mode)
+	var users []string
 	for _, u := range r.Users {
-		uNames = append(uNames, fmt.Sprintf("%s (UID %d, %s)", u.Username, u.UID, u.Group))
+		users = append(users, fmt.Sprintf("%s (UID %d, %s)", u.Name, u.UID, u.Group))
 	}
-	b.WriteString(strings.Join(uNames, ", ") + "\n")
-	fmt.Fprintf(b, "Grupos cadastrados (%d): ", len(r.Groups))
-	var gNames []string
+	fmt.Fprintf(b, "Users (%d): %s\n", len(r.Users), strings.Join(users, ", "))
+	var groups []string
 	for _, g := range r.Groups {
-		gNames = append(gNames, fmt.Sprintf("%s (GID %d)", g.Name, g.GID))
+		groups = append(groups, fmt.Sprintf("%s (GID %d)", g.Name, g.GID))
 	}
-	b.WriteString(strings.Join(gNames, ", ") + "\n")
-	fmt.Fprintf(b, "Arquivos criptografados: %d | Blocos com hash monitorado: %d\n", r.EncryptedCount, r.TrackedBlocks)
-	if len(r.AuditLogs) > 0 {
-		b.WriteString("\nLogs de auditoria recentes:\n")
-		start := 0
-		if len(r.AuditLogs) > 5 {
-			start = len(r.AuditLogs) - 5
-		}
-		for _, l := range r.AuditLogs[start:] {
+	fmt.Fprintf(b, "Groups (%d): %s\n", len(r.Groups), strings.Join(groups, ", "))
+	fmt.Fprintf(b, "Blocks with a tracked hash: %d\n", r.TrackedBlocks)
+	if len(r.AuditLog) > 0 {
+		b.WriteString("\nRecent audit log:\n")
+		for _, l := range r.AuditLog[max(0, len(r.AuditLog)-5):] {
 			fmt.Fprintf(b, "  * %s\n", l)
 		}
 	}
@@ -210,7 +202,11 @@ func tree(b *strings.Builder, root shell.TreeNode, o Options) {
 			if i == len(children)-1 {
 				connector, next = last, "    "
 			}
-			b.WriteString(prefix + connector + nodeLabel(c.Name, c.Kind, c.Size) + "\n")
+			label := nodeLabel(c.Name, c.Kind, c.Size)
+			if c.Denied {
+				label += " (permission denied)"
+			}
+			b.WriteString(prefix + connector + label + "\n")
 			walk(c.Children, prefix+next)
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Mariojamjam/practice-os/core/config"
+	"github.com/Mariojamjam/practice-os/core/fs"
 	"github.com/Mariojamjam/practice-os/core/fs/diag"
 	"github.com/Mariojamjam/practice-os/core/image"
 	"github.com/Mariojamjam/practice-os/core/kernel"
@@ -47,7 +48,7 @@ func roundTrip(t *testing.T, k *kernel.Kernel) *kernel.Kernel {
 	if err := image.Save(k, &buf); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(buf.String(), `"version": 1`) {
+	if !strings.Contains(buf.String(), `"version": 2`) {
 		t.Error("image has no version")
 	}
 	got, err := image.Load(&buf)
@@ -152,8 +153,8 @@ func TestInvalidImages(t *testing.T) {
 	for name, doc := range map[string]string{
 		"not json":       "hello",
 		"wrong version":  `{"version": 99}`,
-		"bad config":     `{"version": 1, "config": {"disk": {"block_size": 3}}}`,
-		"device missing": `{"version": 1, "config": ` + defaultConfigJSON(t) + `, "device": {"kind": "ssd"}}`,
+		"bad config":     `{"version": 2, "config": {"disk": {"block_size": 3}}}`,
+		"device missing": `{"version": 2, "config": ` + defaultConfigJSON(t) + `, "device": {"kind": "ssd"}}`,
 	} {
 		if _, err := image.Load(strings.NewReader(doc)); !errors.Is(err, image.ErrInvalid) {
 			t.Errorf("%s: error = %v", name, err)
@@ -176,7 +177,10 @@ func defaultConfigJSON(t *testing.T) string {
 
 func TestSecurityRoundTrip(t *testing.T) {
 	k := build(t, func(*config.Config) {})
-	if err := k.Security.SetPermissions("/docs/a.txt", 0700); err != nil {
+	if err := k.FS.Chmod("/docs/a.txt", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.FS.ReplaceContent("/docs/a.txt", []byte("sealed"), true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := k.Security.AddUser("alice", "devs", "pwd123"); err != nil {
@@ -185,21 +189,27 @@ func TestSecurityRoundTrip(t *testing.T) {
 	if _, err := k.Security.Login("alice", "pwd123"); err != nil {
 		t.Fatal(err)
 	}
-	k.Security.SetFileEncrypted("/docs/a.txt", true)
 
 	got := roundTrip(t, k)
-	if got.Security.CurrentUser().Username != "alice" {
-		t.Errorf("expected user alice, got %s", got.Security.CurrentUser().Username)
+	if got.Security.CurrentUser().Name != "alice" || got.Security.CurrentMode() != security.ModeUser {
+		t.Errorf("session = %s (%s)", got.Security.CurrentUser().Name, got.Security.CurrentMode())
 	}
-	if got.Security.CurrentMode() != security.ModeUser {
-		t.Errorf("expected ModeUser, got %s", got.Security.CurrentMode())
+	if got.FS.Cred().UID != got.Security.CurrentUser().UID {
+		t.Errorf("file system runs as UID %d", got.FS.Cred().UID)
 	}
-	if !got.Security.IsFileEncrypted("/docs/a.txt") {
-		t.Error("expected /docs/a.txt to be marked encrypted")
+	var n fs.Node
+	err := got.Inspect(func() error {
+		var err error
+		n, err = got.FS.Stat("/docs/a.txt")
+		return err
+	})
+	if err != nil || n.Mode != 0o700 || !n.Encrypted {
+		t.Errorf("Stat = %+v, %v", n, err)
 	}
-	entry, ok := got.Security.GetAccess("/docs/a.txt")
-	if !ok || entry.Permissions != 0700 {
-		t.Errorf("expected permissions 0700, got %+v", entry)
+	// The account came back from /etc on the saved disk, password included.
+	got.Security.Logout()
+	if _, err := got.Security.Login("alice", "pwd123"); err != nil {
+		t.Errorf("login after load: %v", err)
 	}
 }
 
@@ -213,7 +223,7 @@ func TestMemoryRoundTrip(t *testing.T) {
 	if _, err := k.Memory.CreateProcess("Browser", memory.TypeNormal, 10*config.KB); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Memory.ExecuteStep("Browser", "LOAD_DATA Página 1", nil); err != nil {
+	if _, err := k.Memory.ExecuteStep("Browser", "LOAD_DATA page 1", nil); err != nil {
 		t.Fatal(err)
 	}
 

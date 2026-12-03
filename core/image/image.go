@@ -25,7 +25,7 @@ import (
 )
 
 // Version is the image format version.
-const Version = 1
+const Version = 2
 
 // ErrInvalid reports an image that cannot be loaded.
 var ErrInvalid = errors.New("invalid state image")
@@ -98,12 +98,16 @@ func Load(r io.Reader) (*kernel.Kernel, error) {
 	if err := loadDevice(k.Device, img.Device); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
+	var f *fs.FS
 	err = k.Inspect(func() error { // mounting reads the root without simulated I/O
-		f, err := fs.Open(k.Device, img.FS)
-		k.FS = f
+		var err error
+		f, err = fs.Open(k.TrackedDevice(), img.FS)
 		return err
 	})
 	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
+	if err := k.Mount(f); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
 	if img.Security != nil && k.Security != nil {

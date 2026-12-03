@@ -1,0 +1,8 @@
+# flags: --block-size 512B --blocks 128
+# Block size: internal fragmentation with 512-byte blocks.
+#
+# The same 1000-byte file that wastes most of a 4 KB block (the stage1
+# preset) takes two 512-byte blocks here, so the unused tail of its last
+# block is much smaller; the cost is more blocks to track per file.
+create /a.txt --size 1000
+fs_status --details

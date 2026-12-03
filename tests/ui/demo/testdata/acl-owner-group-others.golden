@@ -1,0 +1,56 @@
+=== acl-owner-group-others: rwx permissions for owner, group and others. [preset stage3] ===
+
+> groupadd devs
+Group 'devs' created (GID: 1000).
+
+> useradd carlos --group devs --password c1
+User 'carlos' created (UID: 1000, group: 'devs').
+
+> useradd ana --password a1
+User 'ana' created (UID: 1001, group: 'users').
+
+> mkdir /proj
+> chmod 755 /proj
+> create /proj/plan.txt "version 1"
+> chown root:devs /proj/plan.txt
+> chmod 640 /proj/plan.txt
+> login --user carlos --password c1
+Authenticated. User: 'carlos' | Group: 'devs' | Mode: USER_MODE
+
+> read_file /proj/plan.txt
+version 1
+
+> write_file /proj/plan.txt " edited"
+[SECURITY - ACL CHECK]
+Object      : /proj/plan.txt
+Owner       : root (group: devs)
+Permissions : rw-r----- (640)
+Requested   : WRITE by 'carlos' (group: devs)
+
+[DENIED]: user 'carlos' has no write permission on '/proj/plan.txt'.
+Unauthorized attempt recorded in the system log.
+
+> login --user ana --password a1
+Authenticated. User: 'ana' | Group: 'users' | Mode: USER_MODE
+
+> read_file /proj/plan.txt
+[SECURITY - ACL CHECK]
+Object      : /proj/plan.txt
+Owner       : root (group: devs)
+Permissions : rw-r----- (640)
+Requested   : READ by 'ana' (group: users)
+
+[DENIED]: user 'ana' has no read permission on '/proj/plan.txt'.
+Unauthorized attempt recorded in the system log.
+
+> login --user root --password root
+Authenticated. User: 'root' | Group: 'admin' | Mode: KERNEL_MODE
+
+> chmod 660 /proj/plan.txt
+> login --user carlos --password c1
+Authenticated. User: 'carlos' | Group: 'devs' | Mode: USER_MODE
+
+> write_file /proj/plan.txt " edited"
+> read_file /proj/plan.txt
+version 1 edited
+

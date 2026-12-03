@@ -27,24 +27,24 @@ func TestMemoryReservedShellCommands(t *testing.T) {
 	sh := newStage4Shell(t)
 
 	out := runCommand(sh, `create_process --name "Kernel_DiskDriver" --size 512KB --type critical`)
-	if !strings.Contains(out, "[1.0 MB até 1.5 MB] (512 KB)") {
+	if !strings.Contains(out, "[1.0 MB to 1.5 MB] (512 KB)") {
 		t.Fatalf("unexpected reserved alloc output: %s", out)
 	}
 	runCommand(sh, `create_process --name "Kernel_NetDriver" --size 1024KB --type critical`)
 	runCommand(sh, `create_process --name "Kernel_CryptoEngine" --size 512KB --type critical`)
 
 	out = runCommand(sh, `terminate_process --name "Kernel_NetDriver"`)
-	if !strings.Contains(out, "[1.5 MB a 2.5 MB] liberada") {
+	if !strings.Contains(out, "freed in the reserved area at [1.5 MB to 2.5 MB]") {
 		t.Fatalf("unexpected terminate output: %s", out)
 	}
 
 	out = runCommand(sh, "memory_status --reserved")
-	if !strings.Contains(out, "Fragmentação Externa Detectada           : SIM (2 fragmentos não contíguos)") {
+	if !strings.Contains(out, "External fragmentation           : YES (2 non-contiguous holes)") {
 		t.Fatalf("expected external fragmentation report in: %s", out)
 	}
 
 	out = runCommand(sh, "memory_compact --reserved")
-	if !strings.Contains(out, "Fragmentação externa eliminada. Maior bloco contíguo: 2048 KB.") {
+	if !strings.Contains(out, "external fragmentation removed. Largest contiguous block: 2048 KB.") {
 		t.Fatalf("unexpected compaction output: %s", out)
 	}
 }
@@ -53,36 +53,46 @@ func TestMemoryVirtualShellCommands(t *testing.T) {
 	sh := newStage4Shell(t)
 
 	// Switch to user mode to verify normal paging works while critical compaction is blocked.
-	runCommand(sh, "login --user carlos")
+	runCommand(sh, "useradd carlos --password carlos123")
+	runCommand(sh, "login --user carlos --password carlos123")
 
-	out := runCommand(sh, `create_process --name "App_Navegador" --size 10KB --type normal`)
-	if !strings.Contains(out, "2048 Bytes ocupados (50% de uso)") || !strings.Contains(out, "Alocação por demanda") {
+	out := runCommand(sh, `create_process --name "App_Browser" --size 10KB --type normal`)
+	if !strings.Contains(out, "2048 bytes used (50% used)") || !strings.Contains(out, "demand paging") {
 		t.Fatalf("unexpected create_process output: %s", out)
 	}
 
 	out = runCommand(sh, "memory_compact --reserved")
-	if !strings.Contains(out, "[NEGADO]") || !strings.Contains(out, "Modo Kernel") {
+	if !strings.Contains(out, "[DENIED]") || !strings.Contains(out, "kernel mode") {
 		t.Fatalf("expected kernel mode denial in user mode, got: %s", out)
 	}
 
-	runCommand(sh, "logout")
+	runCommand(sh, "login --user root --password root")
 	out = runCommand(sh, "set_page_alg second_chance")
 	if !strings.Contains(out, "second_chance") {
 		t.Fatalf("unexpected set_page_alg output: %s", out)
 	}
 
-	out = runCommand(sh, `execute_step --process App_Navegador --instruction "LOAD_DATA Página 1"`)
-	if !strings.Contains(out, "[PAGE FAULT DETECTADO]") || !strings.Contains(out, "Moldura Física 0") {
+	out = runCommand(sh, `execute_step --process App_Browser --instruction "LOAD_DATA page 1"`)
+	if !strings.Contains(out, "[PAGE FAULT]") || !strings.Contains(out, "physical frame 0") {
 		t.Fatalf("unexpected execute_step fault output: %s", out)
 	}
 
-	out = runCommand(sh, "translate_address --process App_Navegador --page 1")
-	if !strings.Contains(out, "Moldura Física 0 (RAM Dinâmica) [HIT]") {
+	out = runCommand(sh, "translate_address --process App_Browser --page 1")
+	if !strings.Contains(out, "physical frame 0 (dynamic RAM) [HIT]") {
 		t.Fatalf("unexpected translate_address output: %s", out)
 	}
 
-	out = runCommand(sh, "page_table --process App_Navegador")
-	if !strings.Contains(out, "[TABELA DE PÁGINAS: App_Navegador") {
+	out = runCommand(sh, "page_table --process App_Browser")
+	if !strings.Contains(out, "[PAGE TABLE: App_Browser") {
 		t.Fatalf("unexpected page_table output: %s", out)
+	}
+}
+
+func TestCompactingAFullReservedArea(t *testing.T) {
+	sh := newStage4Shell(t)
+	runCommand(sh, `create_process --name "Full" --size 3MB --type critical`)
+	out := runCommand(sh, "memory_compact --reserved")
+	if !strings.Contains(out, "the reserved area is full") || strings.Contains(out, "fragmentation removed") {
+		t.Errorf("compaction of a full area:\n%s", out)
 	}
 }

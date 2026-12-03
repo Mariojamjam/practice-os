@@ -19,11 +19,11 @@ import (
 type ProcessState string
 
 const (
-	StateNew     ProcessState = "NOVO"
-	StateReady   ProcessState = "PRONTO"
-	StateRunning ProcessState = "EXECUTANDO"
-	StateBlocked ProcessState = "BLOQUEADO"
-	StateDone    ProcessState = "CONCLUÍDO"
+	StateNew     ProcessState = "NEW"
+	StateReady   ProcessState = "READY"
+	StateRunning ProcessState = "RUNNING"
+	StateBlocked ProcessState = "BLOCKED"
+	StateDone    ProcessState = "TERMINATED"
 )
 
 // SyscallMode specifies whether a process triggers scheduled, random, or no I/O syscalls.
@@ -59,6 +59,8 @@ var (
 	ErrInvalidSchedule = errors.New("invalid scheduling configuration")
 	ErrNoProcesses     = errors.New("no runnable processes to schedule")
 	ErrMutexNotHeld    = errors.New("mutex is not held by the specified thread")
+	ErrMutexOwned      = errors.New("mutex is already held by this thread (mutexes are not recursive)")
+	ErrThreadWaiting   = errors.New("thread is blocked waiting for a mutex")
 )
 
 // PCB is the Process Control Block for one simulated process.
@@ -76,11 +78,13 @@ type PCB struct {
 	Syscall       SyscallSpec        `json:"syscall"`
 	UnblockAtMs   int64              `json:"unblock_at_ms,omitempty"`
 	BlockedReason string             `json:"blocked_reason,omitempty"`
-	ReadyWaitMs   int64              `json:"ready_wait_ms,omitempty"`
-	BlockedMs     int64              `json:"blocked_ms,omitempty"`
-	FinishMs      int64              `json:"finish_ms,omitempty"`
-	PageCursor    int                `json:"page_cursor,omitempty"`
-	Transitions   []string           `json:"transitions,omitempty"`
+	// WaitingMutex is set while every thread of the process waits for a
+	// mutex: the process is BLOCKED until one of them gets it.
+	WaitingMutex string   `json:"waiting_mutex,omitempty"`
+	BlockedMs    int64    `json:"blocked_ms,omitempty"`
+	FinishMs     int64    `json:"finish_ms,omitempty"`
+	PageCursor   int      `json:"page_cursor,omitempty"`
+	Transitions  []string `json:"transitions,omitempty"`
 }
 
 // CreateOptions configures a newly created Stage 5 process.
@@ -120,6 +124,26 @@ type Manager struct {
 	procs   map[string]*PCB
 	threads map[string]*Thread
 	mutexes map[string]*Mutex
+	io      IOHandler
+}
+
+// IOHandler performs the device I/O of a syscall made by process pid and
+// describes it, or returns "" when the syscall uses no disk.
+type IOHandler func(pid int, syscall string) (string, error)
+
+// SetIOHandler sets how syscalls reach the storage device.
+func (m *Manager) SetIOHandler(h IOHandler) { m.io = h }
+
+// syscallIO issues the device I/O of p's syscall.
+func (m *Manager) syscallIO(p *PCB) string {
+	if m.io == nil {
+		return ""
+	}
+	detail, err := m.io(p.PID, p.Syscall.Name)
+	if err != nil {
+		return fmt.Sprintf("I/O failed: %v", err)
+	}
+	return detail
 }
 
 // New constructs a process manager backed by mem.
@@ -150,7 +174,7 @@ func (m *Manager) Config() Config { return m.cfg }
 // ClockMs returns the current simulated CPU clock in milliseconds.
 func (m *Manager) ClockMs() int64 { return m.clockMs }
 
-// Create allocates memory via mem, creates a PCB, and transitions NOVO -> PRONTO.
+// Create allocates memory via mem, creates a PCB, and transitions NEW -> READY.
 func (m *Manager) Create(opts CreateOptions) (CreateResult, error) {
 	if opts.Type == "" {
 		opts.Type = memory.TypeNormal
@@ -167,6 +191,16 @@ func (m *Manager) Create(opts CreateOptions) (CreateResult, error) {
 	}
 	if opts.ArrivalMs < 0 {
 		return CreateResult{}, fmt.Errorf("%w: arrival time cannot be negative", ErrInvalidDuration)
+	}
+	// A process cannot arrive in the past: turnaround is measured from the
+	// moment it entered the system.
+	opts.ArrivalMs = max(opts.ArrivalMs, m.clockMs)
+
+	// The scheduler checks completion before syscalls, so a call at or after
+	// the end of the burst would never fire.
+	if sc := opts.Syscall; sc.Mode == SyscallScheduled && sc.TriggerAtMs >= opts.BurstMs {
+		return CreateResult{}, fmt.Errorf("%w: '%s' at %dms must come before the end of the %dms burst",
+			ErrInvalidSyscall, sc.Name, sc.TriggerAtMs, opts.BurstMs)
 	}
 
 	memRes, err := m.mem.CreateProcess(opts.Name, opts.Type, size)
@@ -234,6 +268,7 @@ func (m *Manager) RegisterFromMemory(p memory.Process) {
 		Type:        p.Type,
 		Size:        p.Size,
 		Priority:    prio,
+		ArrivalMs:   m.clockMs,
 		State:       StateReady,
 		Syscall:     SyscallSpec{Mode: SyscallNone},
 		Transitions: []string{fmt.Sprintf("%s -> %s", StateNew, StateReady)},
@@ -246,18 +281,30 @@ func (m *Manager) Terminate(name string) {
 	if !ok {
 		return
 	}
+	m.release(name)
+	p.State = StateDone
+	delete(m.procs, name)
+}
+
+// finish moves p, which ran its whole burst at time at, to TERMINATED: its
+// threads end, its mutexes pass to their next waiters and its memory
+// (frames, swap or reserved segment) is freed. The PCB stays for metrics.
+func (m *Manager) finish(p *PCB, at int64) {
+	p.State = StateDone
+	p.FinishMs = at
+	p.Transitions = append(p.Transitions, fmt.Sprintf("%s -> %s", StateRunning, StateDone))
+	m.release(p.Name)
+	_, _ = m.mem.TerminateProcess(p.Name) // gone only if already freed
+}
+
+// release ends the threads of process name and frees its mutexes.
+func (m *Manager) release(name string) {
 	for k, th := range m.threads {
 		if th.ProcessName == name {
 			delete(m.threads, k)
 		}
 	}
 	for _, mx := range m.mutexes {
-		if mx.Locked && mx.OwnerProc == name {
-			mx.Locked = false
-			mx.OwnerTID = ""
-			mx.OwnerPID = 0
-			mx.OwnerProc = ""
-		}
 		var kept []ThreadRef
 		for _, w := range mx.WaitQueue {
 			if w.ProcessName != name {
@@ -265,9 +312,10 @@ func (m *Manager) Terminate(name string) {
 			}
 		}
 		mx.WaitQueue = kept
+		if mx.Locked && mx.OwnerProc == name {
+			m.handOver(mx)
+		}
 	}
-	p.State = StateDone
-	delete(m.procs, name)
 }
 
 // Process looks up one PCB by process name.
@@ -289,9 +337,10 @@ func (m *Manager) Processes() []*PCB {
 func (m *Manager) checkUnblocks() {
 	for _, p := range m.procs {
 		if p.State == StateBlocked && p.UnblockAtMs > 0 && m.clockMs >= p.UnblockAtMs {
+			p.BlockedMs += p.Syscall.DurationMs
 			p.State = StateReady
 			p.BlockedReason = ""
-			p.Transitions = append(p.Transitions, fmt.Sprintf("%s -> %s (E/S concluída)", StateBlocked, StateReady))
+			p.Transitions = append(p.Transitions, fmt.Sprintf("%s -> %s (I/O done)", StateBlocked, StateReady))
 		}
 	}
 }

@@ -18,9 +18,12 @@ import (
 
 // Tab names.
 const (
-	TabFS   = "FS"
-	TabIO   = "I/O"
-	TabRAID = "RAID/SSD"
+	TabFS        = "FS"
+	TabIO        = "I/O"
+	TabRAID      = "RAID/SSD"
+	TabSecurity  = "Security"
+	TabMemory    = "Memory"
+	TabProcesses = "Processes"
 )
 
 // Options configures the interface.
@@ -70,7 +73,7 @@ func New(k *kernel.Kernel, opts Options) *App {
 		k:     k,
 		sh:    shell.New(k),
 		opts:  opts,
-		tabs:  []string{TabFS, TabIO, TabRAID},
+		tabs:  []string{TabFS, TabIO, TabRAID, TabSecurity, TabMemory, TabProcesses},
 		input: in,
 		log:   viewport.New(),
 		width: 100, height: 32,
@@ -142,7 +145,16 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "pgdown":
 			a.log.PageDown()
 			return a, nil
+		case "shift+up":
+			a.log.ScrollUp(1)
+			return a, nil
+		case "shift+down":
+			a.log.ScrollDown(1)
+			return a, nil
 		}
+	case tea.MouseWheelMsg:
+		a.log, _ = a.log.Update(msg)
+		return a, nil
 	}
 	var cmd tea.Cmd
 	a.input, cmd = a.input.Update(msg)

@@ -3,6 +3,7 @@ package shell
 import (
 	"github.com/Mariojamjam/practice-os/core/fs"
 	"github.com/Mariojamjam/practice-os/core/fs/diag"
+	"github.com/Mariojamjam/practice-os/core/kernel"
 	"github.com/Mariojamjam/practice-os/core/memory"
 	"github.com/Mariojamjam/practice-os/core/process"
 	"github.com/Mariojamjam/practice-os/core/security"
@@ -35,6 +36,8 @@ type TreeNode struct {
 	Kind     fs.Kind
 	Size     int64
 	Children []TreeNode
+	// Denied is true for a directory the session may not list.
+	Denied bool
 }
 
 // TreeResult is a directory tree from tree.
@@ -97,6 +100,9 @@ type RAIDStatusResult struct {
 	Stripes [][]raid.Slot
 	// Report tells who owns each logical block.
 	Report diag.Report
+	// Unreadable explains why the file system on the array could not be
+	// read ("" when it could); Stripes and Report are then empty.
+	Unreadable string
 }
 
 // FailResult reports a simulated disk failure.
@@ -105,6 +111,9 @@ type FailResult struct {
 	Level int
 	// Disk is the 1-based disk number.
 	Disk int
+	// FailedDisks counts the failed disks, this one included.
+	FailedDisks int
+	TotalDisks  int
 }
 
 // RebuildResult reports the disks restored by rebuild.
@@ -149,16 +158,16 @@ type ScanResult struct {
 	Entries       []security.ScanFileEntry
 }
 
-// SecurityStatusResult reports users, groups, mode, and audit statistics.
+// SecurityStatusResult reports the session, the accounts and the integrity
+// record. The audit log is shown in kernel mode only.
 type SecurityStatusResult struct {
-	CurrentUser    string
-	CurrentGroup   string
-	Mode           security.Mode
-	Users          []security.User
-	Groups         []security.Group
-	EncryptedCount int
-	TrackedBlocks  int
-	AuditLogs      []string
+	CurrentUser   string
+	CurrentGroup  string
+	Mode          security.Mode
+	Users         []security.User
+	Groups        []security.Group
+	TrackedBlocks int
+	AuditLog      []string
 }
 
 // CreateProcessResult reports creation of a reserved or virtual-memory process.
@@ -263,3 +272,40 @@ func (MutexResult) result()            {}
 func (MutexStatusResult) result()      {}
 func (ScheduleResult) result()         {}
 func (ProcessListResult) result()      {}
+
+// SecurityStatus reports the session, the accounts and the integrity
+// record of k; the audit log only in kernel mode.
+func SecurityStatus(k *kernel.Kernel) SecurityStatusResult {
+	u := k.Security.CurrentUser()
+	res := SecurityStatusResult{
+		CurrentUser:   u.Name,
+		CurrentGroup:  u.Group,
+		Mode:          k.Security.CurrentMode(),
+		Users:         k.Security.Users(),
+		Groups:        k.Security.Groups(),
+		TrackedBlocks: k.Security.BlockHashesCount(),
+	}
+	if res.Mode == security.ModeKernel {
+		res.AuditLog = k.Security.AuditLog()
+	}
+	return res
+}
+
+// MemoryStatus reports both memory areas of k.
+func MemoryStatus(k *kernel.Kernel) MemoryStatusResult {
+	return MemoryStatusResult{
+		ShowReserved: true,
+		ShowVirtual:  true,
+		Reserved:     k.Memory.ReservedStatus(),
+		Virtual:      k.Memory.VirtualStatus(),
+	}
+}
+
+// ProcessList reports the PCBs and threads of k.
+func ProcessList(k *kernel.Kernel) ProcessListResult {
+	return ProcessListResult{
+		ClockMs:   k.Process.ClockMs(),
+		Processes: k.Process.Processes(),
+		Threads:   k.Process.Threads(),
+	}
+}

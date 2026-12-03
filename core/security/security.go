@@ -1,342 +1,213 @@
-// Package security implements operating system security mechanisms: user and
-// kernel modes, authentication and identity with salted SHA-256 password hashing,
-// file-system access control lists (ACL/permission matrix), data encryption at rest,
-// and block-level integrity auditing with simulated antivirus scanning.
+// Package security implements the operating system's protection mechanisms:
+// user and kernel modes, users and groups with salted SHA-256 password
+// hashes, encryption at rest and block-level integrity auditing with a
+// simulated antivirus.
+//
+// File permissions (owner, group and rwx bits) are file system metadata:
+// they live in the directory entries on disk and are enforced by package fs
+// against the credentials of the session this package authenticates.
 package security
 
 import (
+	"errors"
 	"fmt"
-	"path"
-	"strings"
-	"sync"
+	"math/rand/v2"
+
+	"github.com/Mariojamjam/practice-os/core/fs"
 )
 
-// Mode represents the simulator execution privilege level.
+// Mode is the execution privilege level of the session.
 type Mode string
 
 const (
-	// ModeUser is the unprivileged user execution mode.
-	ModeUser Mode = "MODO_USUARIO"
-	// ModeKernel is the privileged kernel (root / superuser) execution mode.
-	ModeKernel Mode = "MODO_KERNEL"
+	// ModeUser is the unprivileged user mode.
+	ModeUser Mode = "USER_MODE"
+	// ModeKernel is the privileged mode of the superuser (root).
+	ModeKernel Mode = "KERNEL_MODE"
 )
 
-// User represents a registered system user.
+// User is a registered account.
 type User struct {
-	UID      int    `json:"uid"`
-	Username string `json:"username"`
-	GID      int    `json:"gid"`
-	Group    string `json:"group"`
-	Salt     string `json:"salt"`
-	Password string `json:"password_hash"`
+	Name  string `json:"name"`
+	UID   uint16 `json:"uid"`
+	GID   uint16 `json:"gid"`
+	Group string `json:"group"`
+	Salt  string `json:"salt"`
+	Hash  string `json:"hash"`
 }
 
-// Group represents a user group.
+// Group is a user group.
 type Group struct {
-	GID  int    `json:"gid"`
 	Name string `json:"name"`
+	GID  uint16 `json:"gid"`
 }
 
-// Action represents an access type evaluated against the ACL.
-type Action string
-
-const (
-	ActionRead    Action = "LEITURA"
-	ActionWrite   Action = "ESCRITA"
-	ActionExecute Action = "EXECUÇÃO"
-)
-
-// Perm represents UNIX-like 9-bit permissions (e.g. 0750).
-type Perm uint16
-
-// String formats the permission as a symbolic string like "rwxr-x---".
-func (p Perm) String() string {
-	chars := []byte("---------")
-	flags := []struct {
-		bit  Perm
-		char byte
-	}{
-		{0400, 'r'}, {0200, 'w'}, {0100, 'x'},
-		{0040, 'r'}, {0020, 'w'}, {0010, 'x'},
-		{0004, 'r'}, {0002, 'w'}, {0001, 'x'},
-	}
-	for i, f := range flags {
-		if p&f.bit != 0 {
-			chars[i] = f.char
-		}
-	}
-	return string(chars)
-}
-
-// Octal formats the permission as a 3-digit octal string like "750".
-func (p Perm) Octal() string {
-	return fmt.Sprintf("%03o", p&0777)
-}
-
-// ParsePerm parses an octal or symbolic permission representation.
-func ParsePerm(s string) (Perm, error) {
-	s = strings.TrimSpace(s)
-	if len(s) == 3 || len(s) == 4 {
-		var val uint16
-		_, err := fmt.Sscanf(s, "%o", &val)
-		if err == nil && val <= 0777 {
-			return Perm(val), nil
-		}
-	}
-	if len(s) == 9 {
-		var p Perm
-		pattern := "rwxrwxrwx"
-		bits := []Perm{0400, 0200, 0100, 0040, 0020, 0010, 0004, 0002, 0001}
-		for i := 0; i < 9; i++ {
-			if s[i] == pattern[i] {
-				p |= bits[i]
-			} else if s[i] != '-' {
-				return 0, fmt.Errorf("invalid permission character '%c' in %q", s[i], s)
-			}
-		}
-		return p, nil
-	}
-	return 0, fmt.Errorf("invalid permission syntax %q (expected 3 octal digits like 750 or 9 chars like rwxr-x---)", s)
-}
-
-// AccessEntry defines the owner, group, and permissions for a file system object.
-type AccessEntry struct {
-	Owner       string `json:"owner"`
-	Group       string `json:"group"`
-	Permissions Perm   `json:"permissions"`
-}
-
-// ACLCheckResult captures the audit verification of an access control request.
-type ACLCheckResult struct {
-	Object     string `json:"object"`
-	Owner      string `json:"owner"`
-	Group      string `json:"group"`
-	PermStr    string `json:"permissions_str"`
-	Action     string `json:"action"`
-	ActionType Action `json:"action_type"`
-	User       string `json:"user"`
-	UserGroup  string `json:"user_group"`
-	Granted    bool   `json:"granted"`
-	DenialNote string `json:"denial_note,omitempty"`
-}
-
-// ACLError is returned when an operation is denied by the security ACL.
-type ACLError struct {
-	Check ACLCheckResult
-}
-
-func (e *ACLError) Error() string {
-	return fmt.Sprintf("permission denied on '%s' for user '%s'", e.Check.Object, e.Check.User)
-}
-
-// PrivilegeError is returned when a critical system operation is attempted in user mode.
+// PrivilegeError is returned when a privileged operation runs in user mode.
 type PrivilegeError struct {
 	Op   string
 	Mode Mode
 }
 
 func (e *PrivilegeError) Error() string {
-	return fmt.Sprintf("a operação '%s' é crítica e exige Modo Kernel (Superusuário/Root). Modo atual: %s", e.Op, e.Mode)
+	return fmt.Sprintf("operation '%s' is privileged and needs kernel mode (root); current mode: %s", e.Op, e.Mode)
 }
 
-// State represents the serialized security state for session images.
+// ACLError is a file system permission denial described with account
+// names, as the access-control check reports it.
+type ACLError struct {
+	Path       string
+	Need       fs.Access
+	Owner      string
+	Group      string
+	Mode       fs.Mode
+	User       string
+	UserGroup  string
+	underlying error
+}
+
+func (e *ACLError) Error() string {
+	return fmt.Sprintf("permission denied on '%s' for user '%s' (%s access needed)", e.Path, e.User, e.Need)
+}
+
+// Unwrap returns the file system error.
+func (e *ACLError) Unwrap() error { return e.underlying }
+
+// State is the session state saved in images. Accounts are not part of
+// it: they live in /etc on the saved disk.
 type State struct {
-	Users          []User                 `json:"users"`
-	Groups         []Group                `json:"groups"`
-	CurrentUser    string                 `json:"current_user"`
-	Mode           Mode                   `json:"mode"`
-	ACL            map[string]AccessEntry `json:"acl"`
-	EncryptedFiles []string               `json:"encrypted_files"`
-	BlockHashes    map[int64]string       `json:"block_hashes"`
-	AuditLogs      []string               `json:"audit_logs"`
+	User        string           `json:"user"`
+	Audit       []string         `json:"audit"`
+	BlockHashes map[int64]string `json:"block_hashes"`
 }
 
-// Manager manages authentication, privileges, ACLs, encryption, and integrity auditing.
+// Manager authenticates sessions, checks privileges and audits events.
 type Manager struct {
-	mu             sync.RWMutex
-	users          map[string]User
-	groups         map[string]Group
-	currentUser    User
-	mode           Mode
-	acl            map[string]AccessEntry
-	encryptedFiles map[string]bool
-	blockHashes    map[int64]string
-	auditLogs      []string
+	fs          *fs.FS
+	users       map[string]User
+	groups      map[string]Group
+	session     User
+	audit       []string
+	blockHashes map[int64]string
+	seed        int64
+	rng         *rand.Rand
 }
 
-// New returns an initialized security manager with default accounts (root, carlos)
-// and groups (admin, devs).
-func New() *Manager {
-	m := &Manager{
-		users:          make(map[string]User),
-		groups:         make(map[string]Group),
-		acl:            make(map[string]AccessEntry),
-		encryptedFiles: make(map[string]bool),
-		blockHashes:    make(map[int64]string),
-		auditLogs:      make([]string, 0),
-	}
-
-	// Default groups
-	m.groups["admin"] = Group{GID: 0, Name: "admin"}
-	m.groups["devs"] = Group{GID: 1000, Name: "devs"}
-
-	// Default users with salted SHA-256 hashes
-	rootSalt := "rootsalt_sec99"
-	m.users["root"] = User{
-		UID:      0,
-		Username: "root",
-		GID:      0,
-		Group:    "admin",
-		Salt:     rootSalt,
-		Password: HashPassword("root", rootSalt),
-	}
-
-	carlosSalt := "carlossalt_dev01"
-	m.users["carlos"] = User{
-		UID:      1000,
-		Username: "carlos",
-		GID:      1000,
-		Group:    "devs",
-		Salt:     carlosSalt,
-		Password: HashPassword("123456", carlosSalt),
-	}
-
-	// Initial session starts as root in Kernel Mode
-	m.currentUser = m.users["root"]
-	m.mode = ModeKernel
-
-	// Default ACL for root directory
-	m.acl["/"] = AccessEntry{Owner: "root", Group: "admin", Permissions: 0755}
-
+// New returns a manager whose session is the superuser's. The only account
+// is root (group admin, password "root"); salts of new accounts come from a
+// source seeded with seed, so runs are reproducible.
+func New(seed int64) *Manager {
+	m := &Manager{users: map[string]User{}, groups: map[string]Group{}, blockHashes: map[int64]string{}, seed: seed}
+	m.reseed(0)
+	m.groups["admin"] = Group{Name: "admin", GID: 0}
+	m.users["root"] = User{Name: "root", UID: fs.RootUID, GID: 0, Group: "admin", Salt: "root", Hash: HashPassword("root", "root")}
+	m.session = m.users["root"]
 	return m
 }
 
-// CurrentUser returns the currently authenticated user.
-func (m *Manager) CurrentUser() User {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return m.currentUser
+// reseed restarts the salt source, mixed with n so that a restored state
+// does not hand out the salts its accounts already use.
+func (m *Manager) reseed(n int) {
+	s := uint64(m.seed)
+	m.rng = rand.New(rand.NewPCG(s, s^0x5eed5a17^uint64(n)))
 }
 
-// CurrentMode returns the current execution mode (MODO_USUARIO or MODO_KERNEL).
+// Mount attaches the file system whose operations run with the session's
+// credentials and that holds the account database (see Load).
+func (m *Manager) Mount(f *fs.FS) {
+	m.fs = f
+	m.applyCred()
+}
+
+func (m *Manager) applyCred() {
+	if m.fs != nil {
+		m.fs.SetCred(fs.Cred{UID: m.session.UID, GID: m.session.GID})
+	}
+}
+
+// CurrentUser returns the session's user.
+func (m *Manager) CurrentUser() User { return m.session }
+
+// CurrentMode returns the session's privilege level: kernel mode for the
+// superuser, user mode for everyone else.
 func (m *Manager) CurrentMode() Mode {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return m.mode
+	if m.session.UID == fs.RootUID {
+		return ModeKernel
+	}
+	return ModeUser
 }
 
-// RequireKernelMode returns an error if the current execution mode is not ModeKernel.
+// RequireKernelMode returns a PrivilegeError, and records the attempt,
+// unless the session runs in kernel mode.
 func (m *Manager) RequireKernelMode(op string) error {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	if m.mode != ModeKernel {
-		msg := fmt.Sprintf("Tentativa não autorizada de executar operação crítica '%s' em %s", op, m.mode)
-		m.logAuditLocked(msg)
-		return &PrivilegeError{Op: op, Mode: m.mode}
+	if mode := m.CurrentMode(); mode != ModeKernel {
+		m.Log(fmt.Sprintf("Unauthorized attempt to run privileged operation '%s' by '%s' in %s", op, m.session.Name, mode))
+		return &PrivilegeError{Op: op, Mode: mode}
 	}
 	return nil
 }
 
-// LogAudit records an event in the security audit logs.
-func (m *Manager) LogAudit(entry string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.logAuditLocked(entry)
+// Explain turns a file system permission error into an ACLError with
+// account names and records the denial. Other errors pass through.
+func (m *Manager) Explain(err error) error {
+	var pe *fs.PermissionError
+	if !errors.As(err, &pe) {
+		return err
+	}
+	ae := &ACLError{
+		Path: pe.Path, Need: pe.Need, Mode: pe.Mode,
+		Owner: m.userName(pe.Owner), Group: m.groupName(pe.Group),
+		User: m.session.Name, UserGroup: m.session.Group,
+		underlying: err,
+	}
+	m.Log(fmt.Sprintf("Access denied: %s on '%s' by user '%s' (group: %s)", pe.Need, pe.Path, ae.User, ae.UserGroup))
+	return ae
 }
 
-func (m *Manager) logAuditLocked(entry string) {
-	m.auditLogs = append(m.auditLogs, entry)
-}
+// Log records an event in the audit log.
+func (m *Manager) Log(entry string) { m.audit = append(m.audit, entry) }
 
-// AuditLogs returns a copy of the security audit logs.
-func (m *Manager) AuditLogs() []string {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	out := make([]string, len(m.auditLogs))
-	copy(out, m.auditLogs)
-	return out
-}
+// AuditLog returns the audit log, oldest first.
+func (m *Manager) AuditLog() []string { return append([]string(nil), m.audit...) }
 
-// State returns the serializable security state.
+// State returns the state to save.
 func (m *Manager) State() State {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-
-	s := State{
-		CurrentUser: m.currentUser.Username,
-		Mode:        m.mode,
-		ACL:         make(map[string]AccessEntry, len(m.acl)),
-		BlockHashes: make(map[int64]string, len(m.blockHashes)),
-		AuditLogs:   append([]string(nil), m.auditLogs...),
-	}
-	for _, u := range m.users {
-		s.Users = append(s.Users, u)
-	}
-	for _, g := range m.groups {
-		s.Groups = append(s.Groups, g)
-	}
-	for k, v := range m.acl {
-		s.ACL[k] = v
-	}
-	for p, enc := range m.encryptedFiles {
-		if enc {
-			s.EncryptedFiles = append(s.EncryptedFiles, p)
-		}
-	}
+	hashes := make(map[int64]string, len(m.blockHashes))
 	for b, h := range m.blockHashes {
-		s.BlockHashes[b] = h
+		hashes[b] = h
 	}
-	return s
+	return State{User: m.session.Name, Audit: m.AuditLog(), BlockHashes: hashes}
 }
 
-// LoadState restores the security manager state.
+// LoadState restores a saved state, after the accounts were loaded from the
+// mounted file system.
 func (m *Manager) LoadState(s State) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	m.users = make(map[string]User)
-	for _, u := range s.Users {
-		m.users[u.Username] = u
+	m.reseed(len(m.users))
+	m.session = Guest
+	if u, ok := m.users[s.User]; ok {
+		m.session = u
 	}
-	m.groups = make(map[string]Group)
-	for _, g := range s.Groups {
-		m.groups[g.Name] = g
-	}
-	m.acl = make(map[string]AccessEntry)
-	for k, v := range s.ACL {
-		m.acl[k] = v
-	}
-	m.encryptedFiles = make(map[string]bool)
-	for _, p := range s.EncryptedFiles {
-		m.encryptedFiles[p] = true
-	}
-	m.blockHashes = make(map[int64]string)
+	m.audit = append([]string(nil), s.Audit...)
+	m.blockHashes = make(map[int64]string, len(s.BlockHashes))
 	for b, h := range s.BlockHashes {
 		m.blockHashes[b] = h
 	}
-	m.auditLogs = append([]string(nil), s.AuditLogs...)
-
-	if u, ok := m.users[s.CurrentUser]; ok {
-		m.currentUser = u
-	} else if u, ok := m.users["root"]; ok {
-		m.currentUser = u
-	}
-	if s.Mode != "" {
-		m.mode = s.Mode
-	} else if m.currentUser.Username == "root" {
-		m.mode = ModeKernel
-	} else {
-		m.mode = ModeUser
-	}
+	m.applyCred()
 }
 
-// CleanPath normalizes a file system path.
-func CleanPath(p string) string {
-	if p == "" {
-		return "/"
+func (m *Manager) userName(uid uint16) string {
+	for _, u := range m.users {
+		if u.UID == uid {
+			return u.Name
+		}
 	}
-	if !path.IsAbs(p) {
-		p = "/" + p
+	return fmt.Sprintf("%d", uid)
+}
+
+func (m *Manager) groupName(gid uint16) string {
+	for _, g := range m.groups {
+		if g.GID == gid {
+			return g.Name
+		}
 	}
-	return path.Clean(p)
+	return fmt.Sprintf("%d", gid)
 }

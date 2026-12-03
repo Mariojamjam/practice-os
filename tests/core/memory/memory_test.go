@@ -2,6 +2,7 @@ package memory_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Mariojamjam/practice-os/core/config"
@@ -85,16 +86,20 @@ func TestVirtualPagingAndLRU(t *testing.T) {
 		t.Fatalf("expected demand paging miss before access, got %+v, %v", tr, err)
 	}
 
-	// Fill all 3 frames: A:0 (t=15), A:1 (t=30), A:2 (t=45).
+	// Fill all 3 frames with A:0, A:1 (written, so dirty) and A:2.
 	for p := range 3 {
 		page := p
-		step, err := m.ExecuteStep("ProcA", "LOAD_DATA", &page)
+		instr := "LOAD_DATA"
+		if p == 1 {
+			instr = "STORE_DATA"
+		}
+		step, err := m.ExecuteStep("ProcA", instr, &page)
 		if err != nil || step.Hit || step.Replaced {
 			t.Fatalf("step %d: %+v, %v", p, step, err)
 		}
 	}
 
-	// Touch A:0 at t=60 so A:1 (t=30) becomes the LRU page!
+	// Touch A:0 so A:1 becomes the least recently used page.
 	p0 := 0
 	hit, err := m.ExecuteStep("ProcA", "LOAD_DATA", &p0)
 	if err != nil || !hit.Hit || hit.Frame != 0 {
@@ -105,7 +110,7 @@ func TestVirtualPagingAndLRU(t *testing.T) {
 	if _, err := m.CreateProcess("ProcB", memory.TypeNormal, 4*config.KB); err != nil {
 		t.Fatal(err)
 	}
-	fault, err := m.ExecuteStep("ProcB", "STORE Página 0", nil)
+	fault, err := m.ExecuteStep("ProcB", "STORE page 0", nil)
 	if err != nil || fault.Hit || !fault.Replaced || fault.Victim == nil {
 		t.Fatalf("expected replacement fault, got %+v, %v", fault, err)
 	}
@@ -171,4 +176,99 @@ func TestSecondChanceAndFIFO(t *testing.T) {
 			t.Fatalf("FIFO must evict oldest loaded page 0, got %+v, %v", res, err)
 		}
 	})
+}
+
+// execute_step and the process simulator advance different clocks; LRU must
+// still evict the page referenced least recently.
+func TestLRUAcrossCommands(t *testing.T) {
+	m, err := memory.New(defaultCfg(2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.CreateProcess("p", memory.TypeNormal, 3*4096); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ExecuteStep("p", "LOAD page 0", nil); err != nil {
+		t.Fatal(err)
+	}
+	for i, page := range []int{1, 0} {
+		if _, err := m.AccessPageAt("p", page, int64(i+1), false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := m.AccessPageAt("p", 2, 3, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Victim == nil || res.Victim.LogicalPage != 1 {
+		t.Errorf("victim = %+v, want page 1 (page 0 was used after it)", res.Victim)
+	}
+}
+
+func access(t *testing.T, m *memory.Manager, proc, instr string, page int) memory.StepResult {
+	t.Helper()
+	res, err := m.ExecuteStep(proc, instr, &page)
+	if err != nil {
+		t.Fatalf("%s page %d: %v", instr, page, err)
+	}
+	return res
+}
+
+func TestDirtyPagesGoToTheSwapDevice(t *testing.T) {
+	m, err := memory.New(defaultCfg(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.CreateProcess("p", memory.TypeNormal, 3*4096); err != nil {
+		t.Fatal(err)
+	}
+	access(t, m, "p", "STORE", 0)
+	ev := access(t, m, "p", "LOAD", 1) // evicts dirty page 0
+	if ev.Victim == nil || !ev.Victim.WrittenToSwap {
+		t.Fatalf("dirty victim = %+v", ev.Victim)
+	}
+	slot, err := m.SwapDevice().Read(ev.Victim.SwapSlot)
+	if err != nil || !strings.HasPrefix(string(slot), "p page 0\n") || !strings.Contains(string(slot), "written at access") {
+		t.Fatalf("swap slot %d = %q, %v", ev.Victim.SwapSlot, slot[:96], err)
+	}
+
+	clean := access(t, m, "p", "LOAD", 2) // evicts clean page 1
+	if clean.Victim == nil || clean.Victim.WrittenToSwap {
+		t.Fatalf("clean victim = %+v", clean.Victim)
+	}
+	back := access(t, m, "p", "LOAD", 0)
+	if !back.RestoredSwap {
+		t.Error("page 0 was not read back from swap")
+	}
+	if vs := m.VirtualStatus(); vs.SwapOuts != 1 || vs.SwapIns != 1 || len(vs.SwapEntries) != 1 {
+		t.Errorf("swap outs/ins/entries = %d/%d/%d, want 1/1/1", vs.SwapOuts, vs.SwapIns, len(vs.SwapEntries))
+	}
+	// Read back clean, page 0 is dropped next time: its slot already holds it.
+	if again := access(t, m, "p", "LOAD", 1); again.Victim.WrittenToSwap {
+		t.Error("a page unchanged since swap-in was written again")
+	}
+
+	if _, err := m.TerminateProcess("p"); err != nil {
+		t.Fatal(err)
+	}
+	if vs := m.VirtualStatus(); len(vs.SwapEntries) != 0 {
+		t.Errorf("swap after terminate = %+v", vs.SwapEntries)
+	}
+}
+
+func TestSwapDeviceFills(t *testing.T) {
+	m, err := memory.New(defaultCfg(1)) // 1 frame, 4 swap slots
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.CreateProcess("p", memory.TypeNormal, 8*4096); err != nil {
+		t.Fatal(err)
+	}
+	for page := range 5 {
+		access(t, m, "p", "STORE", page)
+	}
+	page := 5
+	if _, err := m.ExecuteStep("p", "STORE", &page); !errors.Is(err, memory.ErrSwapFull) {
+		t.Errorf("sixth dirty page = %v, want ErrSwapFull", err)
+	}
 }

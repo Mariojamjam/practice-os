@@ -1,0 +1,17 @@
+# preset: stage3
+# User mode and kernel mode: privileged commands denied to ordinary users.
+#
+# The session starts as root in kernel mode. A regular user runs in user
+# mode, where reconfiguring the file system, compacting the disk and
+# creating accounts are refused until root logs back in.
+whoami
+useradd ana --password abc
+login --user ana --password abc
+whoami
+set_alloc linked
+compact
+useradd intruder --password x
+logout
+whoami
+login --user root --password root
+whoami

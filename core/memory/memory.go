@@ -10,7 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+
+	"github.com/Mariojamjam/practice-os/core/storage/disk"
 )
+
+// SwapRatio is the size of the swap device in pages per frame of dynamic
+// RAM.
+const SwapRatio = 4
 
 // ProcessType identifies whether a process resides in the contiguous reserved
 // area or in paged virtual memory.
@@ -48,6 +54,7 @@ var (
 	ErrInvalidType      = errors.New("invalid process type")
 	ErrInvalidAlgorithm = errors.New("invalid page replacement algorithm")
 	ErrOutOfReserved    = errors.New("insufficient contiguous space in reserved memory")
+	ErrSwapFull         = errors.New("swap device is full")
 )
 
 // ReservedSegment represents a contiguous interval inside the reserved area.
@@ -70,6 +77,7 @@ type PageEntry struct {
 	Dirty        bool  `json:"dirty"`
 	UsedBytes    int64 `json:"used_bytes"`
 	LoadedAt     int64 `json:"loaded_at"`
+	LastUse      int64 `json:"last_use"`
 	LastAccessMs int64 `json:"last_access_ms"`
 }
 
@@ -82,12 +90,13 @@ type FrameSlot struct {
 	LogicalPage int    `json:"logical_page,omitempty"`
 }
 
-// SwapEntry represents a paged-out page residing in secondary storage swap.
+// SwapEntry is a page saved in a slot (block) of the swap device.
 type SwapEntry struct {
 	PID         int    `json:"pid"`
 	ProcessName string `json:"process_name"`
 	LogicalPage int    `json:"logical_page"`
-	Data        []byte `json:"data,omitempty"`
+	Slot        int64  `json:"slot"`
+	Data        []byte `json:"data,omitempty"` // only in saved states
 }
 
 // Process holds either a reserved contiguous allocation or a virtual page table.
@@ -114,6 +123,7 @@ type State struct {
 	SwapIns    int                  `json:"swap_ins"`
 	Reserved   []ReservedSegment    `json:"reserved"`
 	Frames     []FrameSlot          `json:"frames"`
+	RAM        map[int][]byte       `json:"ram,omitempty"`
 	Processes  map[string]*Process  `json:"processes"`
 	Swap       map[string]SwapEntry `json:"swap"`
 }
@@ -131,8 +141,11 @@ type Manager struct {
 	swapIns    int
 	reserved   []ReservedSegment
 	frames     []FrameSlot
+	ram        [][]byte // the bytes of each frame
 	processes  map[string]*Process
 	swap       map[string]SwapEntry
+	swapDev    *disk.Disk // one page per block
+	swapUsed   []bool
 }
 
 // New constructs a memory manager initialized from cfg.
@@ -165,7 +178,7 @@ func New(cfg Config) (*Manager, error) {
 			Start:       0,
 			Size:        cfg.KernelSize,
 			Occupied:    true,
-			ProcessName: "Núcleo Base do SO",
+			ProcessName: "OS kernel base",
 			KernelBase:  true,
 		})
 	}
@@ -176,15 +189,32 @@ func New(cfg Config) (*Manager, error) {
 		})
 	}
 
-	return &Manager{
+	m := &Manager{
 		cfg:       cfg,
 		nextPID:   101,
 		reserved:  segs,
 		frames:    frames,
 		processes: make(map[string]*Process),
-		swap:      make(map[string]SwapEntry),
-	}, nil
+	}
+	m.resetSwap()
+	return m, nil
 }
+
+// resetSwap clears RAM contents and gives the manager an empty swap device
+// of SwapRatio pages per frame.
+func (m *Manager) resetSwap() {
+	m.ram = make([][]byte, len(m.frames))
+	for i := range m.ram {
+		m.ram[i] = make([]byte, m.cfg.PageSize)
+	}
+	slots := int64(len(m.frames) * SwapRatio)
+	m.swapDev = disk.New(int(m.cfg.PageSize), slots)
+	m.swapUsed = make([]bool, slots)
+	m.swap = make(map[string]SwapEntry)
+}
+
+// SwapDevice returns the block device that holds swapped-out pages.
+func (m *Manager) SwapDevice() *disk.Disk { return m.swapDev }
 
 // Config returns the active memory configuration.
 func (m *Manager) Config() Config {
@@ -245,11 +275,14 @@ func (m *Manager) State() State {
 
 	sw := make(map[string]SwapEntry, len(m.swap))
 	for k, e := range m.swap {
-		ce := e
-		if e.Data != nil {
-			ce.Data = append([]byte(nil), e.Data...)
+		e.Data, _ = m.swapDev.Read(e.Slot)
+		sw[k] = e
+	}
+	ram := make(map[int][]byte)
+	for i, f := range m.frames {
+		if f.Occupied {
+			ram[i] = append([]byte(nil), m.ram[i]...)
 		}
-		sw[k] = ce
 	}
 
 	return State{
@@ -264,6 +297,7 @@ func (m *Manager) State() State {
 		SwapIns:    m.swapIns,
 		Reserved:   res,
 		Frames:     frames,
+		RAM:        ram,
 		Processes:  procs,
 		Swap:       sw,
 	}
@@ -294,12 +328,19 @@ func (m *Manager) LoadState(s State) {
 		m.processes[k] = &cp
 	}
 
-	m.swap = make(map[string]SwapEntry, len(s.Swap))
-	for k, e := range s.Swap {
-		ce := e
-		if e.Data != nil {
-			ce.Data = append([]byte(nil), e.Data...)
+	m.resetSwap()
+	for i, data := range s.RAM {
+		if i >= 0 && i < len(m.ram) {
+			copy(m.ram[i], data)
 		}
-		m.swap[k] = ce
+	}
+	for k, e := range s.Swap {
+		if e.Slot < 0 || e.Slot >= int64(len(m.swapUsed)) {
+			continue
+		}
+		_ = m.swapDev.Write(e.Slot, e.Data)
+		m.swapUsed[e.Slot] = true
+		e.Data = nil
+		m.swap[k] = e
 	}
 }

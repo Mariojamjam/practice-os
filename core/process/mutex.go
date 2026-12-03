@@ -45,13 +45,19 @@ type MutexEvent struct {
 	WokenTID    string
 	WokenPID    int
 	WokenProc   string
+	// ProcessBlocked is true when the lock left every thread of the process
+	// waiting, so the process itself became BLOCKED.
+	ProcessBlocked bool
+	// WokenProcReady is true when the handover made the woken thread's
+	// process READY again.
+	WokenProcReady bool
 }
 
 func threadKey(procName, tid string) string {
 	return procName + ":" + tid
 }
 
-// CreateThread registers a new thread in PRONTO state inside procName.
+// CreateThread registers a new thread in READY state inside procName.
 func (m *Manager) CreateThread(procName, tid string) (Thread, error) {
 	p, ok := m.procs[procName]
 	if !ok {
@@ -76,7 +82,7 @@ func (m *Manager) CreateThread(procName, tid string) (Thread, error) {
 
 // LockMutex attempts to acquire mutexName for thread tid of procName. If the
 // mutex is already held by another thread, tid transitions automatically from
-// EXECUTANDO to BLOQUEADO and enters the mutex wait queue.
+// RUNNING to BLOCKED and enters the mutex wait queue.
 func (m *Manager) LockMutex(procName, tid, mutexName string) (MutexEvent, error) {
 	p, ok := m.procs[procName]
 	if !ok {
@@ -88,6 +94,12 @@ func (m *Manager) LockMutex(procName, tid, mutexName string) (MutexEvent, error)
 
 	key := threadKey(procName, tid)
 	th, exists := m.threads[key]
+	if exists && th.WaitingMutex != "" {
+		return MutexEvent{}, fmt.Errorf("%w: %s (%s) waits for '%s'", ErrThreadWaiting, tid, procName, th.WaitingMutex)
+	}
+	if mx, ok := m.mutexes[mutexName]; ok && mx.Locked && mx.OwnerProc == procName && mx.OwnerTID == tid {
+		return MutexEvent{}, fmt.Errorf("%w: '%s' by %s (%s)", ErrMutexOwned, mutexName, tid, procName)
+	}
 	if !exists {
 		th = &Thread{
 			TID:         tid,
@@ -108,7 +120,7 @@ func (m *Manager) LockMutex(procName, tid, mutexName string) (MutexEvent, error)
 		m.mutexes[mutexName] = mx
 	}
 
-	if !mx.Locked || (mx.OwnerProc == procName && mx.OwnerTID == tid) {
+	if !mx.Locked {
 		mx.Locked = true
 		mx.OwnerTID = tid
 		mx.OwnerPID = p.PID
@@ -126,7 +138,7 @@ func (m *Manager) LockMutex(procName, tid, mutexName string) (MutexEvent, error)
 		}, nil
 	}
 
-	// Mutex is already held: automatic EXECUTANDO -> BLOQUEADO transition.
+	// Mutex is already held: automatic RUNNING -> BLOCKED transition.
 	th.State = StateBlocked
 	th.WaitingMutex = mutexName
 	mx.WaitQueue = append(mx.WaitQueue, ThreadRef{
@@ -135,16 +147,36 @@ func (m *Manager) LockMutex(procName, tid, mutexName string) (MutexEvent, error)
 		ProcessName: p.Name,
 	})
 	return MutexEvent{
-		TimeMs:      m.clockMs,
-		Action:      "lock",
-		MutexName:   mutexName,
-		TID:         tid,
-		PID:         p.PID,
-		ProcessName: p.Name,
-		Acquired:    false,
-		HeldByTID:   mx.OwnerTID,
-		HeldByPID:   mx.OwnerPID,
+		TimeMs:         m.clockMs,
+		Action:         "lock",
+		MutexName:      mutexName,
+		TID:            tid,
+		PID:            p.PID,
+		ProcessName:    p.Name,
+		Acquired:       false,
+		HeldByTID:      mx.OwnerTID,
+		HeldByPID:      mx.OwnerPID,
+		ProcessBlocked: m.blockIfAllWait(p, mutexName),
 	}, nil
+}
+
+// blockIfAllWait makes p BLOCKED when none of its threads can run because
+// all of them wait for mutexes. It reports whether it did.
+func (m *Manager) blockIfAllWait(p *PCB, mutexName string) bool {
+	if p.State == StateBlocked || p.State == StateDone || p.State == StateNew {
+		return false
+	}
+	for _, th := range m.threads {
+		if th.ProcessName == p.Name && th.State != StateBlocked {
+			return false
+		}
+	}
+	p.Transitions = append(p.Transitions, fmt.Sprintf("%s -> %s (mutex '%s')", p.State, StateBlocked, mutexName))
+	p.State = StateBlocked
+	p.WaitingMutex = mutexName
+	p.BlockedReason = fmt.Sprintf("waiting for mutex '%s'", mutexName)
+	p.UnblockAtMs = 0
+	return true
 }
 
 // UnlockMutex releases mutexName held by tid and wakes the next queued thread,
@@ -174,27 +206,44 @@ func (m *Manager) UnlockMutex(procName, tid, mutexName string) (MutexEvent, erro
 		ProcessName: p.Name,
 	}
 
-	if len(mx.WaitQueue) > 0 {
-		next := mx.WaitQueue[0]
-		mx.WaitQueue = mx.WaitQueue[1:]
-		mx.Locked = true
-		mx.OwnerTID = next.TID
-		mx.OwnerPID = next.PID
-		mx.OwnerProc = next.ProcessName
-		if nth, ok := m.threads[threadKey(next.ProcessName, next.TID)]; ok {
-			nth.State = StateReady
-			nth.WaitingMutex = ""
-		}
+	if next, readied, ok := m.handOver(mx); ok {
 		ev.WokenTID = next.TID
 		ev.WokenPID = next.PID
 		ev.WokenProc = next.ProcessName
-	} else {
+		ev.WokenProcReady = readied
+	}
+	return ev, nil
+}
+
+// handOver gives mx to the first thread in its wait queue, which wakes up
+// (and so does its process, if it was blocked on mutexes; readied reports
+// that), or unlocks it when nobody waits.
+func (m *Manager) handOver(mx *Mutex) (next ThreadRef, readied, ok bool) {
+	if len(mx.WaitQueue) == 0 {
 		mx.Locked = false
 		mx.OwnerTID = ""
 		mx.OwnerPID = 0
 		mx.OwnerProc = ""
+		return ThreadRef{}, false, false
 	}
-	return ev, nil
+	next = mx.WaitQueue[0]
+	mx.WaitQueue = mx.WaitQueue[1:]
+	mx.Locked = true
+	mx.OwnerTID = next.TID
+	mx.OwnerPID = next.PID
+	mx.OwnerProc = next.ProcessName
+	if nth, ok := m.threads[threadKey(next.ProcessName, next.TID)]; ok {
+		nth.State = StateReady
+		nth.WaitingMutex = ""
+	}
+	if q, ok := m.procs[next.ProcessName]; ok && q.State == StateBlocked && q.WaitingMutex != "" {
+		q.Transitions = append(q.Transitions, fmt.Sprintf("%s -> %s (mutex '%s' acquired)", StateBlocked, StateReady, mx.Name))
+		q.State = StateReady
+		q.WaitingMutex = ""
+		q.BlockedReason = ""
+		readied = true
+	}
+	return next, readied, true
 }
 
 // Threads returns all threads sorted by PID and TID.

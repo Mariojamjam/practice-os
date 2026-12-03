@@ -143,7 +143,8 @@ func (s *Shell) exec(line string) (Result, error) {
 	if len(args) < cmd.args[0] || len(args) > cmd.args[1] {
 		return nil, usageError(cmd, nil)
 	}
-	return cmd.run(s, fl, args)
+	res, err := cmd.run(s, fl, args)
+	return res, s.k.Security.Explain(err)
 }
 
 func usageError(cmd command, cause error) error {

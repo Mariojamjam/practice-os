@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/Mariojamjam/practice-os/core/fs"
 	"github.com/Mariojamjam/practice-os/core/fs/diag"
 	"github.com/Mariojamjam/practice-os/core/storage/raid"
 	"github.com/Mariojamjam/practice-os/core/storage/sched"
@@ -99,33 +100,44 @@ var ioCommands = map[string]command{
 			if err != nil {
 				return nil, err
 			}
-			report, err := diag.Analyze(s.k.FS)
-			if err != nil {
-				return nil, err
-			}
 			res := RAIDStatusResult{
 				Name: r.Name(), Level: r.Level(), BlockSize: r.BlockSize(),
-				Capacity: r.BlockCount(), Report: report,
+				Capacity: r.BlockCount(),
 			}
 			for i, d := range r.Disks() {
 				res.Disks = append(res.Disks, DiskState{Name: diskName(d, i), Failed: r.Failed(i)})
 			}
 			var blocks []int64
-			if len(args) == 1 {
-				n, err := s.k.FS.Stat(args[0])
+			err = s.k.Inspect(func() error {
+				report, err := diag.Analyze(s.k.FS)
 				if err != nil {
-					return nil, err
+					return err
 				}
-				res.Path = n.Path
-				if blocks, err = s.k.FS.NodeBlocks(n); err != nil {
-					return nil, err
+				res.Report = report
+				if len(args) == 1 {
+					n, err := s.k.FS.Stat(args[0])
+					if err != nil {
+						return err
+					}
+					res.Path = n.Path
+					blocks, err = s.k.FS.NodeBlocks(n)
+					return err
 				}
-			} else {
 				for _, b := range report.Blocks {
 					if b.Kind != diag.KindFree {
 						blocks = append(blocks, b.Index)
 					}
 				}
+				return nil
+			})
+			if err != nil {
+				if len(args) == 1 && errors.Is(err, fs.ErrNotFound) {
+					return nil, err
+				}
+				// The array state is still worth showing when the file
+				// system on it can no longer be read.
+				res.Unreadable = err.Error()
+				return res, nil
 			}
 			var stripes []int64
 			for _, b := range blocks {
@@ -158,7 +170,13 @@ var ioCommands = map[string]command{
 			if err := r.Fail(n - 1); err != nil {
 				return nil, err
 			}
-			return FailResult{Array: r.Name(), Level: r.Level(), Disk: n}, nil
+			failed := 0
+			for i := range r.Disks() {
+				if r.Failed(i) {
+					failed++
+				}
+			}
+			return FailResult{Array: r.Name(), Level: r.Level(), Disk: n, FailedDisks: failed, TotalDisks: len(r.Disks())}, nil
 		},
 	},
 	"rebuild": {

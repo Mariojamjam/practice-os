@@ -1,0 +1,41 @@
+# preset: stage4
+# Page replacement: LRU, FIFO and Second Chance on the same reference string.
+#
+# A 24 KB process (6 pages) touches pages 0 1 2 3 0 4 1 5 with 4 frames,
+# once per policy. LRU keeps the recently used page 0 and evicts 1; FIFO
+# evicts the oldest, 0; Second Chance spares referenced pages before
+# evicting. The hit and fault counters accumulate across the three runs.
+create_process --name "P_LRU" --size 24KB --type normal
+execute_step --process P_LRU --page 0
+execute_step --process P_LRU --page 1
+execute_step --process P_LRU --page 2
+execute_step --process P_LRU --page 3
+execute_step --process P_LRU --page 0
+execute_step --process P_LRU --page 4
+execute_step --process P_LRU --page 1
+execute_step --process P_LRU --page 5
+memory_status --virtual
+terminate_process --name "P_LRU"
+set_page_alg fifo
+create_process --name "P_FIFO" --size 24KB --type normal
+execute_step --process P_FIFO --page 0
+execute_step --process P_FIFO --page 1
+execute_step --process P_FIFO --page 2
+execute_step --process P_FIFO --page 3
+execute_step --process P_FIFO --page 0
+execute_step --process P_FIFO --page 4
+execute_step --process P_FIFO --page 1
+execute_step --process P_FIFO --page 5
+memory_status --virtual
+terminate_process --name "P_FIFO"
+set_page_alg second_chance
+create_process --name "P_SC" --size 24KB --type normal
+execute_step --process P_SC --page 0
+execute_step --process P_SC --page 1
+execute_step --process P_SC --page 2
+execute_step --process P_SC --page 3
+execute_step --process P_SC --page 0
+execute_step --process P_SC --page 4
+execute_step --process P_SC --page 1
+execute_step --process P_SC --page 5
+memory_status --virtual

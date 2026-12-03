@@ -26,7 +26,7 @@ type FrameSummary struct {
 	LastAccessMs int64
 }
 
-// SyscallTrigger records an automatic EXECUTANDO -> BLOQUEADO transition caused
+// SyscallTrigger records an automatic RUNNING -> BLOCKED transition caused
 // by an embedded I/O syscall.
 type SyscallTrigger struct {
 	PID         int
@@ -36,6 +36,7 @@ type SyscallTrigger struct {
 	DurationMs  int64
 	UnblockAtMs int64
 	Reason      string
+	IODetail    string
 }
 
 // SimulationResult holds the trace of RunSimulation, RAM frame summary, and any
@@ -52,7 +53,7 @@ type SimulationResult struct {
 
 // RunSimulation executes up to steps 1ms CPU cycles for procName, issuing
 // dynamic virtual-memory page references, updating RAM/LRU metadata, and
-// automatically transitioning to BLOQUEADO if an embedded syscall fires.
+// automatically transitioning to BLOCKED if an embedded syscall fires.
 func (m *Manager) RunSimulation(procName string, steps int, explicitPages []int) (SimulationResult, error) {
 	p, ok := m.procs[procName]
 	if !ok {
@@ -61,11 +62,14 @@ func (m *Manager) RunSimulation(procName string, steps int, explicitPages []int)
 	if steps <= 0 {
 		return SimulationResult{}, fmt.Errorf("%w: steps must be > 0", ErrInvalidDuration)
 	}
+	if p.State == StateBlocked && p.WaitingMutex != "" {
+		return SimulationResult{}, fmt.Errorf("%w: process '%s' is BLOCKED: all its threads wait for mutex '%s'", ErrInvalidState, p.Name, p.WaitingMutex)
+	}
 	if p.State == StateBlocked {
-		return SimulationResult{}, fmt.Errorf("%w: process '%s' is BLOQUEADO until t=%dms", ErrInvalidState, p.Name, p.UnblockAtMs)
+		return SimulationResult{}, fmt.Errorf("%w: process '%s' is BLOCKED until t=%dms", ErrInvalidState, p.Name, p.UnblockAtMs)
 	}
 	if p.State == StateDone {
-		return SimulationResult{}, fmt.Errorf("%w: process '%s' is already CONCLUÍDO", ErrInvalidState, p.Name)
+		return SimulationResult{}, fmt.Errorf("%w: process '%s' is already TERMINATED", ErrInvalidState, p.Name)
 	}
 
 	if p.State != StateRunning {
@@ -132,14 +136,13 @@ func (m *Manager) RunSimulation(procName string, steps int, explicitPages []int)
 				DurationMs:  p.Syscall.DurationMs,
 				UnblockAtMs: p.UnblockAtMs,
 				Reason:      p.BlockedReason,
+				IODetail:    m.syscallIO(p),
 			}
 			break
 		}
 
 		if p.BurstMs > 0 && p.RemainingMs == 0 {
-			p.State = StateDone
-			p.FinishMs = m.clockMs
-			p.Transitions = append(p.Transitions, fmt.Sprintf("%s -> %s", StateRunning, StateDone))
+			m.finish(p, m.clockMs)
 			res.Completed = true
 			break
 		}
@@ -183,7 +186,7 @@ func (m *Manager) buildRAMSummary(touchedStatus map[int]string) []FrameSummary {
 		if mp, ok := m.mem.Process(f.ProcessName); ok && f.LogicalPage >= 0 && f.LogicalPage < len(mp.Pages) {
 			lastAccess = mp.Pages[f.LogicalPage].LastAccessMs
 		}
-		state := "RESIDENTE"
+		state := "RESIDENT"
 		if st, ok := touchedStatus[f.Frame]; ok {
 			state = st
 		}
@@ -202,10 +205,10 @@ func (m *Manager) buildRAMSummary(touchedStatus map[int]string) []FrameSummary {
 func syscallReason(name string) string {
 	switch name {
 	case "read_disk", "write_disk", "disk_io":
-		return "E/S de Disco"
+		return "disk I/O"
 	case "net_io", "recv", "send":
-		return "E/S de Rede"
+		return "network I/O"
 	default:
-		return "Chamada de Sistema (" + name + ")"
+		return "system call (" + name + ")"
 	}
 }

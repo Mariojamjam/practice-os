@@ -36,6 +36,12 @@ func (a *App) View() tea.View {
 		body = a.ioView(w, h)
 	case TabRAID:
 		body = a.raidView(w, h)
+	case TabSecurity:
+		body = a.securityView(w)
+	case TabMemory:
+		body = a.memoryView(w)
+	case TabProcesses:
+		body = a.processView(w)
 	}
 	body = lipgloss.NewStyle().Width(w).Height(h).MaxWidth(w).MaxHeight(h).Render(body)
 	sep := styleMuted.Render(strings.Repeat(a.glyphs().axis, w))
@@ -48,6 +54,7 @@ func (a *App) View() tea.View {
 	}
 	v := tea.NewView(frame)
 	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
 	v.WindowTitle = "practice-os"
 	return v
 }
@@ -99,7 +106,7 @@ func (a *App) tabBar() string {
 
 func (a *App) help() string {
 	return styleMuted.Width(a.width).MaxWidth(a.width).Render(
-		"enter run · tab/shift+tab switch view · ↑/↓ history · pgup/pgdn scroll log · esc skip animation · ctrl+c quit")
+		"enter run · tab/shift+tab switch view · ↑/↓ history · pgup/pgdn, shift+↑/↓, wheel scroll log · esc skip animation · ctrl+c quit")
 }
 
 // asciiText replaces the decorative characters used in labels with plain

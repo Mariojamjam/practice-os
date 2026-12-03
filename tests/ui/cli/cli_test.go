@@ -49,6 +49,13 @@ func TestFlagsReachTheConfig(t *testing.T) {
 	if !strings.Contains(out, "Allocation strategy: linked") || !strings.Contains(out, "Total blocks: 32") {
 		t.Errorf("flags not applied:\n%s", out)
 	}
+	raid, _, err := run(t, "", "--preset", "stage2", "--raid-level", "4", "-c", "raid_status")
+	if err != nil || !strings.Contains(raid, "RAID 4") {
+		t.Errorf("--raid-level not applied: %v\n%s", err, raid)
+	}
+	if _, _, err := run(t, "", "--preset", "stage2", "--raid-level", "3", "-c", "pwd"); err == nil {
+		t.Error("invalid --raid-level: want error")
+	}
 }
 
 func TestRun(t *testing.T) {
@@ -77,15 +84,25 @@ func TestShellReadsStdin(t *testing.T) {
 
 func TestDemo(t *testing.T) {
 	list, _, err := run(t, "", "demo")
-	if err != nil || !strings.Contains(list, "disk-scheduling") || !strings.Contains(list, "[preset stage2]") {
+	if err != nil || !strings.Contains(list, "I/O and storage (practice-os demo io)") ||
+		!strings.Contains(list, "disk-scheduling") || !strings.Contains(list, "[preset stage1 --device ssd]") ||
+		strings.Index(list, "File system") > strings.Index(list, "Processes") {
 		t.Errorf("demo list: %q, %v", list, err)
 	}
 	out, _, err := run(t, "", "demo", "disk-scheduling")
 	if err != nil || !strings.Contains(out, "=== disk-scheduling") || !strings.Contains(out, "= 208 tracks") {
 		t.Errorf("demo disk-scheduling: %v\n%s", err, out)
 	}
+	ssd, _, err := run(t, "", "demo", "ssd-wear-leveling")
+	if err != nil || !strings.Contains(ssd, "[preset stage1 --device ssd] ===") || !strings.Contains(ssd, "[SSD WEAR") {
+		t.Errorf("demo flags not applied: %v\n%s", err, ssd)
+	}
+	block, _, err := run(t, "", "demo", "memory")
+	if err != nil || !strings.Contains(block, "=== reserved-compaction") || strings.Contains(block, "=== disk-scheduling") {
+		t.Errorf("demo memory: %v", err)
+	}
 	all, _, err := run(t, "", "demo", "all", "--ascii")
-	if err != nil || strings.Count(all, "=== ") < 7 || strings.Contains(all, "└──") {
+	if err != nil || strings.Count(all, "=== ") < 25 || strings.Contains(all, "└──") {
 		t.Errorf("demo all: %v", err)
 	}
 	if _, _, err := run(t, "", "demo", "2.1"); err == nil {

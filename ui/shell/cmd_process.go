@@ -65,7 +65,7 @@ var processCommands = map[string]command{
 				return nil, err
 			}
 			return MessageResult{
-				Text: fmt.Sprintf("Thread %s criada no processo '%s' (PID %d) | Estado: %s", th.TID, th.ProcessName, th.PID, th.State),
+				Text: fmt.Sprintf("Thread %s created in process '%s' (PID %d) | State: %s", th.TID, th.ProcessName, th.PID, th.State),
 			}, nil
 		},
 	},
@@ -144,11 +144,7 @@ var processCommands = map[string]command{
 	"ps": {
 		usage: "ps",
 		run: func(s *Shell, _ *pflag.FlagSet, _ []string) (Result, error) {
-			return ProcessListResult{
-				ClockMs:   s.k.Process.ClockMs(),
-				Processes: s.k.Process.Processes(),
-				Threads:   s.k.Process.Threads(),
-			}, nil
+			return ProcessList(s.k), nil
 		},
 	},
 }

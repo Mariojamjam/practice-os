@@ -1,0 +1,38 @@
+=== kernel-mode: User mode and kernel mode: privileged commands denied to ordinary users. [preset stage3] ===
+
+> whoami
+User: 'root' | Group: 'admin' | Mode: KERNEL_MODE
+
+> useradd ana --password abc
+User 'ana' created (UID: 1000, group: 'users').
+
+> login --user ana --password abc
+Authenticated. User: 'ana' | Group: 'users' | Mode: USER_MODE
+
+> whoami
+User: 'ana' | Group: 'users' | Mode: USER_MODE
+
+> set_alloc linked
+[DENIED]: operation 'set_alloc' is privileged and needs kernel mode (root). Current mode: USER_MODE
+Unauthorized attempt recorded in the system log.
+
+> compact
+[DENIED]: operation 'compact' is privileged and needs kernel mode (root). Current mode: USER_MODE
+Unauthorized attempt recorded in the system log.
+
+> useradd intruder --password x
+[DENIED]: operation 'useradd' is privileged and needs kernel mode (root). Current mode: USER_MODE
+Unauthorized attempt recorded in the system log.
+
+> logout
+Session closed for 'ana'. Now 'guest' | Mode: USER_MODE
+
+> whoami
+User: 'guest' | Group: 'guest' | Mode: USER_MODE
+
+> login --user root --password root
+Authenticated. User: 'root' | Group: 'admin' | Mode: KERNEL_MODE
+
+> whoami
+User: 'root' | Group: 'admin' | Mode: KERNEL_MODE
+

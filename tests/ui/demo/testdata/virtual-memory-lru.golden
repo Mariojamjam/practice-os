@@ -1,96 +1,98 @@
-> create_process --name "Editor_Texto" --size 12KB --type normal
-[CRIAÇÃO DE PROCESSO NÃO CRÍTICO - MEMÓRIA VIRTUAL]
-Processo            : Editor_Texto (PID 101)
-Tamanho do Processo : 12 KB (12288 Bytes)
-Tamanho da Página   : 4 KB (4096 Bytes)
-Cálculo de Páginas  : 12 KB / 4 KB = 3 -> Requer 3 Páginas Lógicas (Páginas 0, 1 e 2).
+=== virtual-memory-lru: Virtual memory paging: internal fragmentation, address translation, and LRU swap. [preset stage4] ===
 
---- ANÁLISE DE FRAGMENTAÇÃO INTERNA ---
-Página Lógica 0 : 4096 Bytes ocupados (100%)
-Página Lógica 1 : 4096 Bytes ocupados (100%)
-Página Lógica 2 : 4096 Bytes ocupados (100%)
-Fragmentação Interna Total: 0 Bytes de desperdício.
-Status: Tabela de Páginas gerada sem alocar molduras na RAM (Alocação por demanda).
+> create_process --name "Text_Editor" --size 12KB --type normal
+[NORMAL PROCESS CREATION - VIRTUAL MEMORY]
+Process        : Text_Editor (PID 101)
+Process size   : 12 KB (12288 bytes)
+Page size      : 4 KB (4096 bytes)
+Page count     : 12 KB / 4 KB = 3 -> needs 3 logical pages (pages 0, 1 and 2).
 
-> execute_step --process Editor_Texto --instruction "LOAD_DATA Página 0"
-[CPU - REFERÊNCIA DE MEMÓRIA EM EXECUÇÃO]
-Editor_Texto requisita acesso à Página Lógica 0...
-- Consulta Tabela de Páginas -> Página Lógica 0 NÃO ESTÁ NA RAM!
+--- INTERNAL FRAGMENTATION ---
+Logical page 0 : 4096 bytes used (100%)
+Logical page 1 : 4096 bytes used (100%)
+Logical page 2 : 4096 bytes used (100%)
+Total internal fragmentation: 0 bytes wasted.
+Status: page table created without allocating RAM frames (demand paging).
 
-[PAGE FAULT DETECTADO]: Página Lógica 0 ausente na RAM!
-- Carregando Página Lógica 0 do Editor_Texto na Moldura Física 0 (RAM Dinâmica).
-- Tabela de Páginas atualizada: Página Lógica 0 ---> Moldura Física 0.
+> execute_step --process Text_Editor --instruction "STORE_DATA page 0"
+[CPU - MEMORY REFERENCE]
+Text_Editor accesses logical page 0...
+- Page table lookup -> logical page 0 is NOT IN RAM!
 
-> execute_step --process Editor_Texto --instruction "LOAD_DATA Página 1"
-[CPU - REFERÊNCIA DE MEMÓRIA EM EXECUÇÃO]
-Editor_Texto requisita acesso à Página Lógica 1...
-- Consulta Tabela de Páginas -> Página Lógica 1 NÃO ESTÁ NA RAM!
+[PAGE FAULT]: logical page 0 is missing from RAM!
+- Loading logical page 0 of Text_Editor into physical frame 0 (dynamic RAM).
+- Page table updated: logical page 0 ---> physical frame 0.
 
-[PAGE FAULT DETECTADO]: Página Lógica 1 ausente na RAM!
-- Carregando Página Lógica 1 do Editor_Texto na Moldura Física 1 (RAM Dinâmica).
-- Tabela de Páginas atualizada: Página Lógica 1 ---> Moldura Física 1.
+> execute_step --process Text_Editor --instruction "LOAD_DATA page 1"
+[CPU - MEMORY REFERENCE]
+Text_Editor accesses logical page 1...
+- Page table lookup -> logical page 1 is NOT IN RAM!
 
-> execute_step --process Editor_Texto --instruction "LOAD_DATA Página 2"
-[CPU - REFERÊNCIA DE MEMÓRIA EM EXECUÇÃO]
-Editor_Texto requisita acesso à Página Lógica 2...
-- Consulta Tabela de Páginas -> Página Lógica 2 NÃO ESTÁ NA RAM!
+[PAGE FAULT]: logical page 1 is missing from RAM!
+- Loading logical page 1 of Text_Editor into physical frame 1 (dynamic RAM).
+- Page table updated: logical page 1 ---> physical frame 1.
 
-[PAGE FAULT DETECTADO]: Página Lógica 2 ausente na RAM!
-- Carregando Página Lógica 2 do Editor_Texto na Moldura Física 2 (RAM Dinâmica).
-- Tabela de Páginas atualizada: Página Lógica 2 ---> Moldura Física 2.
+> execute_step --process Text_Editor --instruction "LOAD_DATA page 2"
+[CPU - MEMORY REFERENCE]
+Text_Editor accesses logical page 2...
+- Page table lookup -> logical page 2 is NOT IN RAM!
 
-> create_process --name "App_Navegador" --size 10KB --type normal
-[CRIAÇÃO DE PROCESSO NÃO CRÍTICO - MEMÓRIA VIRTUAL]
-Processo            : App_Navegador (PID 102)
-Tamanho do Processo : 10 KB (10240 Bytes)
-Tamanho da Página   : 4 KB (4096 Bytes)
-Cálculo de Páginas  : 10 KB / 4 KB = 2.5 -> Requer 3 Páginas Lógicas (Páginas 0, 1 e 2).
+[PAGE FAULT]: logical page 2 is missing from RAM!
+- Loading logical page 2 of Text_Editor into physical frame 2 (dynamic RAM).
+- Page table updated: logical page 2 ---> physical frame 2.
 
---- ANÁLISE DE FRAGMENTAÇÃO INTERNA ---
-Página Lógica 0 : 4096 Bytes ocupados (100%)
-Página Lógica 1 : 4096 Bytes ocupados (100%)
-Página Lógica 2 : 2048 Bytes ocupados (50% de uso)
-Fragmentação Interna Total: 2048 Bytes de desperdício na Página Lógica 2.
-Status: Tabela de Páginas gerada sem alocar molduras na RAM (Alocação por demanda).
+> create_process --name "App_Browser" --size 10KB --type normal
+[NORMAL PROCESS CREATION - VIRTUAL MEMORY]
+Process        : App_Browser (PID 102)
+Process size   : 10 KB (10240 bytes)
+Page size      : 4 KB (4096 bytes)
+Page count     : 10 KB / 4 KB = 2.5 -> needs 3 logical pages (pages 0, 1 and 2).
 
-> execute_step --process App_Navegador --instruction "LOAD_DATA Página 1"
-[CPU - REFERÊNCIA DE MEMÓRIA EM EXECUÇÃO]
-App_Navegador requisita acesso à Página Lógica 1...
-- Consulta Tabela de Páginas -> Página Lógica 1 NÃO ESTÁ NA RAM!
+--- INTERNAL FRAGMENTATION ---
+Logical page 0 : 4096 bytes used (100%)
+Logical page 1 : 4096 bytes used (100%)
+Logical page 2 : 2048 bytes used (50% used)
+Total internal fragmentation: 2048 bytes wasted in logical page 2.
+Status: page table created without allocating RAM frames (demand paging).
 
-[PAGE FAULT DETECTADO]: Página Lógica 1 ausente na RAM!
-- Carregando Página Lógica 1 do App_Navegador na Moldura Física 3 (RAM Dinâmica).
-- Tabela de Páginas atualizada: Página Lógica 1 ---> Moldura Física 3.
+> execute_step --process App_Browser --instruction "LOAD_DATA page 1"
+[CPU - MEMORY REFERENCE]
+App_Browser accesses logical page 1...
+- Page table lookup -> logical page 1 is NOT IN RAM!
 
-> translate_address --process App_Navegador --page 1
-[TRADUÇÃO DE ENDEREÇO: PÁGINA LÓGICA -> MOLDURA FÍSICA]
-Solicitação: Página Lógica 1 (App_Navegador) -> Mapeada na Moldura Física 3 (RAM Dinâmica) [HIT]
+[PAGE FAULT]: logical page 1 is missing from RAM!
+- Loading logical page 1 of App_Browser into physical frame 3 (dynamic RAM).
+- Page table updated: logical page 1 ---> physical frame 3.
 
-> execute_step --process App_Navegador --instruction "LOAD_DATA Página 2"
-[CPU - REFERÊNCIA DE MEMÓRIA EM EXECUÇÃO]
-App_Navegador requisita acesso à Página Lógica 2...
-- Consulta Tabela de Páginas -> Página Lógica 2 NÃO ESTÁ NA RAM!
+> translate_address --process App_Browser --page 1
+[ADDRESS TRANSLATION: LOGICAL PAGE -> PHYSICAL FRAME]
+Request: logical page 1 (App_Browser) -> mapped to physical frame 3 (dynamic RAM) [HIT]
 
-[PAGE FAULT DETECTADO]: Página Lógica 2 ausente na RAM!
-Memória RAM cheia. Executando Substituição de Página (Algoritmo LRU):
-- Analisando histórico de acesso: Página Lógica 0 do PID 101 (Editor_Texto) não é usada há 60ms (Mais antiga).
-- Removendo Página Lógica 0 do PID 101 da RAM -> Salvando no Swap (Disco).
-- Carregando Página Lógica 2 do App_Navegador na Moldura Física 0 (RAM Dinâmica).
-- Tabela de Páginas atualizada: Página Lógica 2 ---> Moldura Física 0.
+> execute_step --process App_Browser --instruction "LOAD_DATA page 2"
+[CPU - MEMORY REFERENCE]
+App_Browser accesses logical page 2...
+- Page table lookup -> logical page 2 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 2 is missing from RAM!
+RAM is full. Running page replacement (LRU):
+- Access history: logical page 0 of PID 101 (Text_Editor) is the least recently used (not referenced in the last 4 memory accesses).
+- Evicting logical page 0 of PID 101 from RAM -> modified (dirty), written to swap slot 0 (disk).
+- Loading logical page 2 of App_Browser into physical frame 0 (dynamic RAM).
+- Page table updated: logical page 2 ---> physical frame 0.
 
 > memory_status --virtual
---- MAPA DA MEMÓRIA VIRTUAL E RAM DINÂMICA (Total: 16 KB - 4 Molduras de 4 KB) ---
-Algoritmo de Substituição: LRU | Hits: 0 | Page Faults: 5 | Swaps (Out/In): 1 / 0
-Ocupação de Molduras: 4 / 4 ocupadas (100%)
-Moldura 0 : App_Navegador (PID 102) - Página Lógica 2
-Moldura 1 : Editor_Texto (PID 101) - Página Lógica 1
-Moldura 2 : Editor_Texto (PID 101) - Página Lógica 2
-Moldura 3 : App_Navegador (PID 102) - Página Lógica 1
+--- VIRTUAL MEMORY AND DYNAMIC RAM (Total: 16 KB - 4 frames of 4 KB) ---
+Replacement algorithm: LRU | Hits: 0 | Page faults: 5 | Swaps (out/in): 1 / 0
+Frames in use: 4 / 4 (100%)
+Frame 0 : App_Browser (PID 102) - logical page 2
+Frame 1 : Text_Editor (PID 101) - logical page 1
+Frame 2 : Text_Editor (PID 101) - logical page 2
+Frame 3 : App_Browser (PID 102) - logical page 1
 
-Processos em Memória Virtual:
-- Editor_Texto (PID 101): 12 KB | 3 páginas (2 na RAM, 1 no Swap) | Frag. Interna: 0 Bytes
-- App_Navegador (PID 102): 10 KB | 3 páginas (2 na RAM, 0 no Swap) | Frag. Interna: 2048 Bytes
-Área de Swap (Disco): 1 página(s)
-- PID 101 (Editor_Texto) : Página Lógica 0
-Fragmentação Interna Total: 2048 Bytes
+Processes in virtual memory:
+- Text_Editor (PID 101): 12 KB | 3 pages (2 in RAM, 1 in swap) | internal fragmentation: 0 bytes
+- App_Browser (PID 102): 10 KB | 3 pages (2 in RAM, 0 in swap) | internal fragmentation: 2048 bytes
+Swap area (disk): 1 page(s)
+- PID 101 (Text_Editor) : logical page 0 (slot 0)
+Total internal fragmentation: 2048 bytes
 

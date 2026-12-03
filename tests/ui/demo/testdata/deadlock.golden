@@ -1,0 +1,68 @@
+=== deadlock: Deadlock: two processes each holding the mutex the other needs. [preset stage5] ===
+
+> create_process --name A --burst 4ms
+[PROCESS CREATED] PID: 101 | Name: A | Priority: 2 (low)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : none
+CPU burst     : 4ms | Arrival: 0ms
+Initial state : READY
+
+> create_process --name B --burst 4ms
+[PROCESS CREATED] PID: 102 | Name: B | Priority: 2 (low)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : none
+CPU burst     : 4ms | Arrival: 0ms
+Initial state : READY
+
+> mutex_lock --process A --thread T1 --mutex disk
+[THREAD CONCURRENCY IN PID 101]
+[t=1ms] Thread T1 (PID 101) tries to enter critical section ('disk').
+        Mutex [FREE] -> T1 acquires the mutex [LOCKED].
+
+> mutex_lock --process B --thread T1 --mutex net
+[THREAD CONCURRENCY IN PID 102]
+[t=2ms] Thread T1 (PID 102) tries to enter critical section ('net').
+        Mutex [FREE] -> T1 acquires the mutex [LOCKED].
+
+> mutex_lock --process A --thread T1 --mutex net
+[THREAD CONCURRENCY IN PID 101]
+[t=3ms] Thread T1 (PID 101) tries to enter critical section ('net').
+        Mutex [LOCKED by T1]!
+        - State change of T1: RUNNING -> BLOCKED (waiting for mutex).
+        - Every thread of A (PID 101) is waiting: the process is BLOCKED and leaves the ready queue.
+
+> mutex_lock --process B --thread T1 --mutex disk
+[THREAD CONCURRENCY IN PID 102]
+[t=4ms] Thread T1 (PID 102) tries to enter critical section ('disk').
+        Mutex [LOCKED by T1]!
+        - State change of T1: RUNNING -> BLOCKED (waiting for mutex).
+        - Every thread of B (PID 102) is waiting: the process is BLOCKED and leaves the ready queue.
+
+> mutex_status
+[MUTEX STATUS]
+- disk : [LOCKED by T1 (PID 101)] | wait queue: [T1 (PID 102)]
+- net : [LOCKED by T1 (PID 102)] | wait queue: [T1 (PID 101)]
+
+> schedule
+Initial ready queue:
+
+--- CPU TIMELINE ---
+
+[DEADLOCK]: no process can run; each one waits for a mutex that only a blocked thread can release.
+- PID 101 (A) waits for 'net', held by thread T1 of PID 102.
+- PID 102 (B) waits for 'disk', held by thread T1 of PID 101.
+The scheduler stops; these processes have no metrics.
+
+=================== FINAL SCHEDULER METRICS ===================
++----------+------------+---------------+-------------------+---------------------+
+| Process  | Priority   | Arrival time  | Waiting time (WT) | Turnaround time(TAT)|
++----------+------------+---------------+-------------------+---------------------+
++----------+------------+---------------+-------------------+---------------------+
+
+* Average waiting time (AWT)    : 0.00 ms
+* Average turnaround time (ATT) : 0.00 ms
+* Context switches              : 0
+* CPU utilization               : 0%
+* Paging during execution       : 0 hits | 0 page faults
+================================================================
+

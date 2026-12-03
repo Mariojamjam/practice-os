@@ -1,0 +1,154 @@
+=== scheduler-comparison: Scheduling policies compared: Round-Robin, Priority and Priority + Round-Robin. [preset stage5] ===
+
+> create_process --name "Web_RR" --burst 8ms --priority 1
+[PROCESS CREATED] PID: 101 | Name: Web_RR | Priority: 1 (high)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : none
+CPU burst     : 8ms | Arrival: 0ms
+Initial state : READY
+
+> create_process --name "Render_RR" --burst 5ms --priority 2
+[PROCESS CREATED] PID: 102 | Name: Render_RR | Priority: 2 (low)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : none
+CPU burst     : 5ms | Arrival: 0ms
+Initial state : READY
+
+> create_process --name "API_RR" --burst 4ms --priority 1
+[PROCESS CREATED] PID: 103 | Name: API_RR | Priority: 1 (high)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : none
+CPU burst     : 4ms | Arrival: 0ms
+Initial state : READY
+
+> schedule --algorithm RR --quantum 2ms
+Initial ready queue:
+- Round-Robin queue : [PID 101 (Burst 8ms), PID 102 (Burst 5ms), PID 103 (Burst 4ms)]
+
+--- CPU TIMELINE ---
+[0ms - 2ms] Running PID 101 | quantum 2ms expired -> back to the RR queue
+[2ms - 4ms] Running PID 102 | quantum 2ms expired -> back to the RR queue
+[4ms - 6ms] Running PID 103 | quantum 2ms expired -> back to the RR queue
+[6ms - 8ms] Running PID 101 | quantum 2ms expired -> back to the RR queue
+[8ms - 10ms] Running PID 102 | quantum 2ms expired -> back to the RR queue
+[10ms - 12ms] Running PID 103 | PID 103 TERMINATED!
+[12ms - 14ms] Running PID 101 | quantum 2ms expired -> back to the RR queue
+[14ms - 15ms] Running PID 102 | PID 102 TERMINATED!
+[15ms - 17ms] Running PID 101 | PID 101 TERMINATED!
+
+=================== FINAL SCHEDULER METRICS ===================
++----------+------------+---------------+-------------------+---------------------+
+| Process  | Priority   | Arrival time  | Waiting time (WT) | Turnaround time(TAT)|
++----------+------------+---------------+-------------------+---------------------+
+| PID 101  |     1      |       0 ms    |          9 ms     |          17 ms      |
+| PID 103  |     1      |       0 ms    |          8 ms     |          12 ms      |
+| PID 102  |     2      |       0 ms    |         10 ms     |          15 ms      |
++----------+------------+---------------+-------------------+---------------------+
+
+* Average waiting time (AWT)    : 9.00 ms
+* Average turnaround time (ATT) : 14.67 ms
+* Context switches              : 8
+* CPU utilization               : 100%
+* Paging during execution       : 0 hits | 17 page faults
+================================================================
+
+> create_process --name "Web_P" --burst 8ms --priority 1
+[PROCESS CREATED] PID: 104 | Name: Web_P | Priority: 1 (high)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : none
+CPU burst     : 8ms | Arrival: 17ms
+Initial state : READY
+
+> create_process --name "Render_P" --burst 5ms --priority 2
+[PROCESS CREATED] PID: 105 | Name: Render_P | Priority: 2 (low)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : none
+CPU burst     : 5ms | Arrival: 17ms
+Initial state : READY
+
+> create_process --name "API_P" --burst 4ms --priority 1
+[PROCESS CREATED] PID: 106 | Name: API_P | Priority: 1 (high)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : none
+CPU burst     : 4ms | Arrival: 17ms
+Initial state : READY
+
+> schedule --algorithm Priority
+Initial ready queue:
+- Priority 1 (high): [PID 104 (Burst 8ms), PID 106 (Burst 4ms)]
+- Priority 2 (low): [PID 105 (Burst 5ms)]
+
+--- CPU TIMELINE ---
+[17ms - 25ms] Running PID 104 | PID 104 TERMINATED!
+[25ms - 29ms] Running PID 106 | PID 106 TERMINATED! (queue P1 EMPTY)
+[29ms - 34ms] Running PID 105 | PID 105 TERMINATED! (queue P2 EMPTY)
+
+=================== FINAL SCHEDULER METRICS ===================
++----------+------------+---------------+-------------------+---------------------+
+| Process  | Priority   | Arrival time  | Waiting time (WT) | Turnaround time(TAT)|
++----------+------------+---------------+-------------------+---------------------+
+| PID 104  |     1      |      17 ms    |          0 ms     |           8 ms      |
+| PID 106  |     1      |      17 ms    |          8 ms     |          12 ms      |
+| PID 105  |     2      |      17 ms    |         12 ms     |          17 ms      |
++----------+------------+---------------+-------------------+---------------------+
+
+* Average waiting time (AWT)    : 6.67 ms
+* Average turnaround time (ATT) : 12.33 ms
+* Context switches              : 2
+* CPU utilization               : 100%
+* Paging during execution       : 0 hits | 17 page faults
+================================================================
+
+> create_process --name "Web_PRR" --burst 8ms --priority 1
+[PROCESS CREATED] PID: 107 | Name: Web_PRR | Priority: 1 (high)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : none
+CPU burst     : 8ms | Arrival: 34ms
+Initial state : READY
+
+> create_process --name "Render_PRR" --burst 5ms --priority 2
+[PROCESS CREATED] PID: 108 | Name: Render_PRR | Priority: 2 (low)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : none
+CPU burst     : 5ms | Arrival: 34ms
+Initial state : READY
+
+> create_process --name "API_PRR" --burst 4ms --priority 1
+[PROCESS CREATED] PID: 109 | Name: API_PRR | Priority: 1 (high)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : none
+CPU burst     : 4ms | Arrival: 34ms
+Initial state : READY
+
+> schedule --algorithm Priority_RR --quantum 2ms
+Initial ready queue:
+- Priority 1 (high): [PID 107 (Burst 8ms), PID 109 (Burst 4ms)]
+- Priority 2 (low): [PID 108 (Burst 5ms)]
+
+--- CPU TIMELINE ---
+[34ms - 36ms] Running PID 107 | quantum 2ms expired -> back to queue P1
+[36ms - 38ms] Running PID 109 | quantum 2ms expired -> back to queue P1
+[38ms - 40ms] Running PID 107 | quantum 2ms expired -> back to queue P1
+[40ms - 42ms] Running PID 109 | PID 109 TERMINATED!
+[42ms - 44ms] Running PID 107 | quantum 2ms expired -> back to queue P1
+[44ms - 46ms] Running PID 107 | PID 107 TERMINATED! (queue P1 EMPTY)
+[46ms - 48ms] Running PID 108 | quantum 2ms expired -> back to queue P2
+[48ms - 50ms] Running PID 108 | quantum 2ms expired -> back to queue P2
+[50ms - 51ms] Running PID 108 | PID 108 TERMINATED! (queue P2 EMPTY)
+
+=================== FINAL SCHEDULER METRICS ===================
++----------+------------+---------------+-------------------+---------------------+
+| Process  | Priority   | Arrival time  | Waiting time (WT) | Turnaround time(TAT)|
++----------+------------+---------------+-------------------+---------------------+
+| PID 107  |     1      |      34 ms    |          4 ms     |          12 ms      |
+| PID 109  |     1      |      34 ms    |          4 ms     |           8 ms      |
+| PID 108  |     2      |      34 ms    |         12 ms     |          17 ms      |
++----------+------------+---------------+-------------------+---------------------+
+
+* Average waiting time (AWT)    : 6.67 ms
+* Average turnaround time (ATT) : 12.33 ms
+* Context switches              : 5
+* CPU utilization               : 100%
+* Paging during execution       : 0 hits | 17 page faults
+================================================================
+

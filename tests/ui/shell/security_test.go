@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Mariojamjam/practice-os/core/config"
+	"github.com/Mariojamjam/practice-os/core/kernel"
 	"github.com/Mariojamjam/practice-os/ui/render"
 	"github.com/Mariojamjam/practice-os/ui/shell"
 )
@@ -16,12 +18,26 @@ func runCommand(s *shell.Shell, line string) string {
 	return render.Result(res, render.Options{})
 }
 
+func newStage3Shell(t *testing.T) *shell.Shell {
+	t.Helper()
+	preset := "stage3"
+	cfg, err := config.Load(config.Options{Dir: t.TempDir(), Overrides: config.Overrides{Preset: &preset}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := kernel.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return shell.New(k)
+}
+
 func TestSecurityShellCommands(t *testing.T) {
-	sh := newShell(t)
+	sh := newStage3Shell(t)
 
 	// Whoami as root
 	out := runCommand(sh, "whoami")
-	if !strings.Contains(out, "Usuário: 'root'") || !strings.Contains(out, "Modo: MODO_KERNEL") {
+	if !strings.Contains(out, "User: 'root'") || !strings.Contains(out, "Mode: KERNEL_MODE") {
 		t.Fatalf("unexpected whoami: %s", out)
 	}
 
@@ -31,38 +47,40 @@ func TestSecurityShellCommands(t *testing.T) {
 	runCommand(sh, "chmod 750 /sistema/config.sys")
 
 	// Login as carlos
-	out = runCommand(sh, "login --user carlos")
-	if !strings.Contains(out, "Autenticado com sucesso") || !strings.Contains(out, "Modo: MODO_USUARIO") {
+	runCommand(sh, "useradd carlos --group devs --password carlos123")
+	out = runCommand(sh, "login --user carlos --password carlos123")
+	if !strings.Contains(out, "Authenticated.") || !strings.Contains(out, "Mode: USER_MODE") {
 		t.Fatalf("unexpected login output: %s", out)
 	}
 
 	// Read restricted file -> ACL denial block
 	out = runCommand(sh, "read_file /sistema/config.sys")
-	if !strings.Contains(out, "[SISTEMA DE SEGURANÇA - VERIFICAÇÃO DE ACL]") {
+	if !strings.Contains(out, "[SECURITY - ACL CHECK]") {
 		t.Errorf("expected ACL verification header in: %s", out)
 	}
-	if !strings.Contains(out, "[NEGADO]: O usuário 'carlos' não possui permissão de leitura") {
-		t.Errorf("expected [NEGADO] in: %s", out)
+	if !strings.Contains(out, "[DENIED]: user 'carlos' has no read permission") {
+		t.Errorf("expected [DENIED] in: %s", out)
 	}
 
 	// Critical command denied in user mode
 	out = runCommand(sh, "compact")
-	if !strings.Contains(out, "[NEGADO]: A operação 'compact' é crítica e exige Modo Kernel") {
+	if !strings.Contains(out, "[DENIED]: operation 'compact' is privileged and needs kernel mode") {
 		t.Errorf("expected critical operation denial in: %s", out)
 	}
 
 	// Logout
 	out = runCommand(sh, "logout")
-	if !strings.Contains(out, "Retornado para 'root'") {
+	if !strings.Contains(out, "Now 'guest'") || !strings.Contains(out, "USER_MODE") {
 		t.Fatalf("unexpected logout: %s", out)
 	}
+	runCommand(sh, "login --user root --password root")
 
 	// Encrypt file
 	runCommand(sh, "mkdir /home")
 	runCommand(sh, "mkdir /home/carlos")
 	runCommand(sh, `create /home/carlos/segredo.txt "meus dados"`)
 	out = runCommand(sh, `encrypt_file /home/carlos/segredo.txt --key "Chave123"`)
-	if !strings.Contains(out, "criptografado com sucesso") || !strings.Contains(out, "Encrypted Ciphertext") {
+	if !strings.Contains(out, "encrypted.") || !strings.Contains(out, "encrypted ciphertext") {
 		t.Fatalf("unexpected encrypt output: %s", out)
 	}
 
@@ -71,19 +89,19 @@ func TestSecurityShellCommands(t *testing.T) {
 	runCommand(sh, "corrupt_file /sistema/app.log")
 
 	out = runCommand(sh, "antivirus_scan /")
-	if !strings.Contains(out, "[MÓDULO DE SEGURANÇA - VARREDURA DE INTEGRIDADE]") {
+	if !strings.Contains(out, "[SECURITY - INTEGRITY SCAN]") {
 		t.Fatalf("unexpected antivirus header: %s", out)
 	}
-	if !strings.Contains(out, "[OK - Criptografado e Íntegro]") {
+	if !strings.Contains(out, "[OK - encrypted and intact]") {
 		t.Errorf("expected encrypted file ok in: %s", out)
 	}
-	if !strings.Contains(out, "Hash do bloco difere do registro oficial") {
+	if !strings.Contains(out, "Block hash differs from the official record") {
 		t.Errorf("expected corrupted hash alert in: %s", out)
 	}
 
 	// Status command
 	out = runCommand(sh, "sec_status")
-	if !strings.Contains(out, "[STATUS DE SEGURANÇA DO SISTEMA]") {
+	if !strings.Contains(out, "[SECURITY STATUS]") {
 		t.Fatalf("unexpected sec_status: %s", out)
 	}
 }

@@ -1,55 +1,57 @@
+=== priority-rr-scheduler: Combined Priority + Round-Robin scheduler with I/O syscall blocking and metrics. [preset stage5] ===
+
 > create_process --name "App_Web" --burst 8ms --priority 1 --syscall "read_disk at 3ms (duration: 4ms)"
-[CRIAÇÃO DE PROCESSO] PID: 101 | Nome: App_Web | Prioridade: 1 (Alta)
-Alocação      : Memória Virtual Paginada (Tabela de Páginas criada: 8 páginas)
-Syscall/I/O   : Agendada (read_disk) para t=3ms (Duração do Bloqueio: 4ms)
-Burst CPU     : 8ms | Chegada: 0ms
-Estado Inicial: PRONTO
+[PROCESS CREATED] PID: 101 | Name: App_Web | Priority: 1 (high)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : read_disk scheduled at t=3ms of CPU time (blocks for 4ms)
+CPU burst     : 8ms | Arrival: 0ms
+Initial state : READY
 
 > create_process --name "App_Render" --burst 5ms --priority 2
-[CRIAÇÃO DE PROCESSO] PID: 102 | Nome: App_Render | Prioridade: 2 (Baixa)
-Alocação      : Memória Virtual Paginada (Tabela de Páginas criada: 8 páginas)
-Syscall/I/O   : Nenhuma
-Burst CPU     : 5ms | Chegada: 0ms
-Estado Inicial: PRONTO
+[PROCESS CREATED] PID: 102 | Name: App_Render | Priority: 2 (low)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : none
+CPU burst     : 5ms | Arrival: 0ms
+Initial state : READY
 
 > create_process --name "App_API" --burst 4ms --priority 1
-[CRIAÇÃO DE PROCESSO] PID: 103 | Nome: App_API | Prioridade: 1 (Alta)
-Alocação      : Memória Virtual Paginada (Tabela de Páginas criada: 8 páginas)
-Syscall/I/O   : Nenhuma
-Burst CPU     : 4ms | Chegada: 0ms
-Estado Inicial: PRONTO
+[PROCESS CREATED] PID: 103 | Name: App_API | Priority: 1 (high)
+Memory        : paged virtual memory (page table created: 8 pages)
+Syscall/I/O   : none
+CPU burst     : 4ms | Arrival: 0ms
+Initial state : READY
 
 > schedule --algorithm Priority_RR --quantum 2ms
-Fila de Pronto Inicial:
-- Prioridade 1 (Alta): [PID 101 (Burst 8ms), PID 103 (Burst 4ms)]
-- Prioridade 2 (Baixa): [PID 102 (Burst 5ms)]
+Initial ready queue:
+- Priority 1 (high): [PID 101 (Burst 8ms), PID 103 (Burst 4ms)]
+- Priority 2 (low): [PID 102 (Burst 5ms)]
 
---- LINHA DO TEMPO DA CPU ---
-[0ms - 2ms] Executando PID 101 | Quantum 2ms expirou -> Volta p/ Fila P1
-[2ms - 4ms] Executando PID 103 | Quantum 2ms expirou -> Volta p/ Fila P1
-[4ms - 5ms] Executando PID 101 | Dispara Syscall (read_disk) -> Estado BLOQUEADO (até t=9ms)
-[5ms - 7ms] Executando PID 103 | PID 103 CONCLUÍDO!
-[7ms - 9ms] Executando PID 102 | Quantum 2ms expirou -> Volta p/ Fila P2
-[9ms]       Evento E/S: PID 101 encerra read_disk -> Estado BLOQUEADO -> PRONTO
-[9ms - 11ms] Executando PID 101 | Quantum 2ms expirou -> Volta p/ Fila P1
-[11ms - 13ms] Executando PID 101 | Quantum 2ms expirou -> Volta p/ Fila P1
-[13ms - 14ms] Executando PID 101 | PID 101 CONCLUÍDO! (Fila P1 VAZIA)
-[14ms - 16ms] Executando PID 102 | Quantum 2ms expirou -> Volta p/ Fila P2
-[16ms - 17ms] Executando PID 102 | PID 102 CONCLUÍDO! (Fila P2 VAZIA)
+--- CPU TIMELINE ---
+[0ms - 2ms] Running PID 101 | quantum 2ms expired -> back to queue P1
+[2ms - 4ms] Running PID 103 | quantum 2ms expired -> back to queue P1
+[4ms - 5ms] Running PID 101 | syscall (read_disk, read of disk block 37) -> BLOCKED (until t=9ms)
+[5ms - 7ms] Running PID 103 | PID 103 TERMINATED!
+[7ms - 9ms] Running PID 102 | quantum 2ms expired -> back to queue P2
+[9ms]       I/O event: PID 101 finishes read_disk -> BLOCKED -> READY
+[9ms - 11ms] Running PID 101 | quantum 2ms expired -> back to queue P1
+[11ms - 13ms] Running PID 101 | quantum 2ms expired -> back to queue P1
+[13ms - 14ms] Running PID 101 | PID 101 TERMINATED! (queue P1 EMPTY)
+[14ms - 16ms] Running PID 102 | quantum 2ms expired -> back to queue P2
+[16ms - 17ms] Running PID 102 | PID 102 TERMINATED! (queue P2 EMPTY)
 
-================ METRICAS FINAIS DO ESCALONADOR ================
+=================== FINAL SCHEDULER METRICS ===================
 +----------+------------+---------------+-------------------+---------------------+
-| Processo | Prioridade | Tempo Chegada | Tempo Espera (WT) | Turnaround Time(TAT)|
+| Process  | Priority   | Arrival time  | Waiting time (WT) | Turnaround time(TAT)|
 +----------+------------+---------------+-------------------+---------------------+
 | PID 101  |     1      |       0 ms    |          2 ms     |          14 ms      |
 | PID 103  |     1      |       0 ms    |          3 ms     |           7 ms      |
 | PID 102  |     2      |       0 ms    |         12 ms     |          17 ms      |
 +----------+------------+---------------+-------------------+---------------------+
 
-* Tempo Médio de Espera (AWT)  : 5.67 ms
-* Tempo Médio de Retorno (ATT) : 12.67 ms
-* Trocas de Contexto Totais    : 6 trocas
-* Utilização Global da CPU     : 100%
-* Paginação durante execução   : 0 hits | 17 page faults
+* Average waiting time (AWT)    : 5.67 ms
+* Average turnaround time (ATT) : 12.67 ms
+* Context switches              : 6
+* CPU utilization               : 100%
+* Paging during execution       : 0 hits | 17 page faults
 ================================================================
 
