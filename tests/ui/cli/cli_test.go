@@ -49,6 +49,13 @@ func TestFlagsReachTheConfig(t *testing.T) {
 	if !strings.Contains(out, "Allocation strategy: linked") || !strings.Contains(out, "Total blocks: 32") {
 		t.Errorf("flags not applied:\n%s", out)
 	}
+	raid, _, err := run(t, "", "--preset", "stage2", "--raid-level", "4", "-c", "raid_status")
+	if err != nil || !strings.Contains(raid, "RAID 4") {
+		t.Errorf("--raid-level not applied: %v\n%s", err, raid)
+	}
+	if _, _, err := run(t, "", "--preset", "stage2", "--raid-level", "3", "-c", "pwd"); err == nil {
+		t.Error("invalid --raid-level: want error")
+	}
 }
 
 func TestRun(t *testing.T) {
