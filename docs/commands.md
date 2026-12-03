@@ -76,7 +76,8 @@ Keep the state between sessions in a file:
 practice-os shell --image session.json
 ```
 
-List the built-in scenarios, then run one or all:
+List the built-in scenarios, grouped by block (`fs`, `io`, `security`,
+`memory`, `process`), then run one, a whole block, or all of them:
 
 ```
 practice-os demo
@@ -87,8 +88,15 @@ practice-os demo disk-scheduling
 ```
 
 ```
+practice-os demo security
+```
+
+```
 practice-os demo all
 ```
+
+Each scenario brings its own setup (a preset, sometimes with flags such as
+`--device ssd`), shown in the list and in its header.
 
 ## Walkthroughs
 
@@ -452,6 +460,7 @@ file (`./practice-os.yaml` or `--config FILE`).
 | `--alloc` | `contiguous`, `linked`, `indexed` |
 | `--device` | `hdd`, `ssd`, `raid` |
 | `--disks` | disks in the RAID array |
+| `--raid-level` | `0`, `1`, `4`, `5` |
 | `--sched` | `fcfs`, `sstf`, `scan`, `cscan` |
 | `--head` | initial head track |
 | `--dynamic-size` | dynamic virtual RAM size (e.g. `16KB`, `256KB`) |
@@ -472,6 +481,6 @@ practice-os --device raid --disks 4 --sched cscan --animation slow
 | `enter` | Run the command |
 | `tab` / `shift+tab` | Next / previous view (FS, I/O, RAID/SSD, Security, Memory, Processes) |
 | `↑` / `↓` | Command history |
-| `pgup` / `pgdn` | Scroll the log |
+| `pgup` / `pgdn`, `shift+↑` / `shift+↓`, mouse wheel | Scroll the log |
 | `esc` | Skip the current animation |
 | `ctrl+c` | Quit |
