@@ -1,0 +1,331 @@
+=== page-replacement-comparison: Page replacement: LRU, FIFO and Second Chance on the same reference string. [preset stage4] ===
+
+> create_process --name "P_LRU" --size 24KB --type normal
+[NORMAL PROCESS CREATION - VIRTUAL MEMORY]
+Process        : P_LRU (PID 101)
+Process size   : 24 KB (24576 bytes)
+Page size      : 4 KB (4096 bytes)
+Page count     : 24 KB / 4 KB = 6 -> needs 6 logical pages (pages 0, 1, 2, 3, 4 and 5).
+
+--- INTERNAL FRAGMENTATION ---
+Logical page 0 : 4096 bytes used (100%)
+Logical page 1 : 4096 bytes used (100%)
+Logical page 2 : 4096 bytes used (100%)
+Logical page 3 : 4096 bytes used (100%)
+Logical page 4 : 4096 bytes used (100%)
+Logical page 5 : 4096 bytes used (100%)
+Total internal fragmentation: 0 bytes wasted.
+Status: page table created without allocating RAM frames (demand paging).
+
+> execute_step --process P_LRU --page 0
+[CPU - MEMORY REFERENCE]
+P_LRU accesses logical page 0...
+- Page table lookup -> logical page 0 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 0 is missing from RAM!
+- Loading logical page 0 of P_LRU into physical frame 0 (dynamic RAM).
+- Page table updated: logical page 0 ---> physical frame 0.
+
+> execute_step --process P_LRU --page 1
+[CPU - MEMORY REFERENCE]
+P_LRU accesses logical page 1...
+- Page table lookup -> logical page 1 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 1 is missing from RAM!
+- Loading logical page 1 of P_LRU into physical frame 1 (dynamic RAM).
+- Page table updated: logical page 1 ---> physical frame 1.
+
+> execute_step --process P_LRU --page 2
+[CPU - MEMORY REFERENCE]
+P_LRU accesses logical page 2...
+- Page table lookup -> logical page 2 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 2 is missing from RAM!
+- Loading logical page 2 of P_LRU into physical frame 2 (dynamic RAM).
+- Page table updated: logical page 2 ---> physical frame 2.
+
+> execute_step --process P_LRU --page 3
+[CPU - MEMORY REFERENCE]
+P_LRU accesses logical page 3...
+- Page table lookup -> logical page 3 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 3 is missing from RAM!
+- Loading logical page 3 of P_LRU into physical frame 3 (dynamic RAM).
+- Page table updated: logical page 3 ---> physical frame 3.
+
+> execute_step --process P_LRU --page 0
+[CPU - MEMORY REFERENCE]
+P_LRU accesses logical page 0...
+- Page table lookup -> logical page 0 is in physical frame 0 [HIT]
+
+> execute_step --process P_LRU --page 4
+[CPU - MEMORY REFERENCE]
+P_LRU accesses logical page 4...
+- Page table lookup -> logical page 4 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 4 is missing from RAM!
+RAM is full. Running page replacement (LRU):
+- Access history: logical page 1 of PID 101 (P_LRU) is the least recently used (not referenced in the last 4 memory accesses).
+- Evicting logical page 1 of PID 101 from RAM -> clean, dropped without writing (its bytes are already on disk).
+- Loading logical page 4 of P_LRU into physical frame 1 (dynamic RAM).
+- Page table updated: logical page 4 ---> physical frame 1.
+
+> execute_step --process P_LRU --page 1
+[CPU - MEMORY REFERENCE]
+P_LRU accesses logical page 1...
+- Page table lookup -> logical page 1 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 1 is missing from RAM!
+RAM is full. Running page replacement (LRU):
+- Access history: logical page 2 of PID 101 (P_LRU) is the least recently used (not referenced in the last 4 memory accesses).
+- Evicting logical page 2 of PID 101 from RAM -> clean, dropped without writing (its bytes are already on disk).
+- Loading logical page 1 of P_LRU into physical frame 2 (dynamic RAM).
+- Page table updated: logical page 1 ---> physical frame 2.
+
+> execute_step --process P_LRU --page 5
+[CPU - MEMORY REFERENCE]
+P_LRU accesses logical page 5...
+- Page table lookup -> logical page 5 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 5 is missing from RAM!
+RAM is full. Running page replacement (LRU):
+- Access history: logical page 3 of PID 101 (P_LRU) is the least recently used (not referenced in the last 4 memory accesses).
+- Evicting logical page 3 of PID 101 from RAM -> clean, dropped without writing (its bytes are already on disk).
+- Loading logical page 5 of P_LRU into physical frame 3 (dynamic RAM).
+- Page table updated: logical page 5 ---> physical frame 3.
+
+> memory_status --virtual
+--- VIRTUAL MEMORY AND DYNAMIC RAM (Total: 16 KB - 4 frames of 4 KB) ---
+Replacement algorithm: LRU | Hits: 1 | Page faults: 7 | Swaps (out/in): 0 / 0
+Frames in use: 4 / 4 (100%)
+Frame 0 : P_LRU (PID 101) - logical page 0
+Frame 1 : P_LRU (PID 101) - logical page 4
+Frame 2 : P_LRU (PID 101) - logical page 1
+Frame 3 : P_LRU (PID 101) - logical page 5
+
+Processes in virtual memory:
+- P_LRU (PID 101): 24 KB | 6 pages (4 in RAM, 0 in swap) | internal fragmentation: 0 bytes
+Swap area (disk): 0 page(s)
+Total internal fragmentation: 0 bytes
+
+> terminate_process --name "P_LRU"
+[PROCESS TERMINATED] Process 'P_LRU' (PID 101) ended.
+Frames freed in dynamic RAM: 4 | Pages removed from swap: 0.
+
+> set_page_alg fifo
+Page replacement algorithm is now 'fifo'.
+
+> create_process --name "P_FIFO" --size 24KB --type normal
+[NORMAL PROCESS CREATION - VIRTUAL MEMORY]
+Process        : P_FIFO (PID 102)
+Process size   : 24 KB (24576 bytes)
+Page size      : 4 KB (4096 bytes)
+Page count     : 24 KB / 4 KB = 6 -> needs 6 logical pages (pages 0, 1, 2, 3, 4 and 5).
+
+--- INTERNAL FRAGMENTATION ---
+Logical page 0 : 4096 bytes used (100%)
+Logical page 1 : 4096 bytes used (100%)
+Logical page 2 : 4096 bytes used (100%)
+Logical page 3 : 4096 bytes used (100%)
+Logical page 4 : 4096 bytes used (100%)
+Logical page 5 : 4096 bytes used (100%)
+Total internal fragmentation: 0 bytes wasted.
+Status: page table created without allocating RAM frames (demand paging).
+
+> execute_step --process P_FIFO --page 0
+[CPU - MEMORY REFERENCE]
+P_FIFO accesses logical page 0...
+- Page table lookup -> logical page 0 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 0 is missing from RAM!
+- Loading logical page 0 of P_FIFO into physical frame 0 (dynamic RAM).
+- Page table updated: logical page 0 ---> physical frame 0.
+
+> execute_step --process P_FIFO --page 1
+[CPU - MEMORY REFERENCE]
+P_FIFO accesses logical page 1...
+- Page table lookup -> logical page 1 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 1 is missing from RAM!
+- Loading logical page 1 of P_FIFO into physical frame 1 (dynamic RAM).
+- Page table updated: logical page 1 ---> physical frame 1.
+
+> execute_step --process P_FIFO --page 2
+[CPU - MEMORY REFERENCE]
+P_FIFO accesses logical page 2...
+- Page table lookup -> logical page 2 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 2 is missing from RAM!
+- Loading logical page 2 of P_FIFO into physical frame 2 (dynamic RAM).
+- Page table updated: logical page 2 ---> physical frame 2.
+
+> execute_step --process P_FIFO --page 3
+[CPU - MEMORY REFERENCE]
+P_FIFO accesses logical page 3...
+- Page table lookup -> logical page 3 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 3 is missing from RAM!
+- Loading logical page 3 of P_FIFO into physical frame 3 (dynamic RAM).
+- Page table updated: logical page 3 ---> physical frame 3.
+
+> execute_step --process P_FIFO --page 0
+[CPU - MEMORY REFERENCE]
+P_FIFO accesses logical page 0...
+- Page table lookup -> logical page 0 is in physical frame 0 [HIT]
+
+> execute_step --process P_FIFO --page 4
+[CPU - MEMORY REFERENCE]
+P_FIFO accesses logical page 4...
+- Page table lookup -> logical page 4 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 4 is missing from RAM!
+RAM is full. Running page replacement (FIFO):
+- Load order: logical page 0 of PID 102 (P_FIFO) was loaded first (ticket #9).
+- Evicting logical page 0 of PID 102 from RAM -> clean, dropped without writing (its bytes are already on disk).
+- Loading logical page 4 of P_FIFO into physical frame 0 (dynamic RAM).
+- Page table updated: logical page 4 ---> physical frame 0.
+
+> execute_step --process P_FIFO --page 1
+[CPU - MEMORY REFERENCE]
+P_FIFO accesses logical page 1...
+- Page table lookup -> logical page 1 is in physical frame 1 [HIT]
+
+> execute_step --process P_FIFO --page 5
+[CPU - MEMORY REFERENCE]
+P_FIFO accesses logical page 5...
+- Page table lookup -> logical page 5 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 5 is missing from RAM!
+RAM is full. Running page replacement (FIFO):
+- Load order: logical page 1 of PID 102 (P_FIFO) was loaded first (ticket #10).
+- Evicting logical page 1 of PID 102 from RAM -> clean, dropped without writing (its bytes are already on disk).
+- Loading logical page 5 of P_FIFO into physical frame 1 (dynamic RAM).
+- Page table updated: logical page 5 ---> physical frame 1.
+
+> memory_status --virtual
+--- VIRTUAL MEMORY AND DYNAMIC RAM (Total: 16 KB - 4 frames of 4 KB) ---
+Replacement algorithm: FIFO | Hits: 3 | Page faults: 13 | Swaps (out/in): 0 / 0
+Frames in use: 4 / 4 (100%)
+Frame 0 : P_FIFO (PID 102) - logical page 4
+Frame 1 : P_FIFO (PID 102) - logical page 5
+Frame 2 : P_FIFO (PID 102) - logical page 2
+Frame 3 : P_FIFO (PID 102) - logical page 3
+
+Processes in virtual memory:
+- P_FIFO (PID 102): 24 KB | 6 pages (4 in RAM, 0 in swap) | internal fragmentation: 0 bytes
+Swap area (disk): 0 page(s)
+Total internal fragmentation: 0 bytes
+
+> terminate_process --name "P_FIFO"
+[PROCESS TERMINATED] Process 'P_FIFO' (PID 102) ended.
+Frames freed in dynamic RAM: 4 | Pages removed from swap: 0.
+
+> set_page_alg second_chance
+Page replacement algorithm is now 'second_chance'.
+
+> create_process --name "P_SC" --size 24KB --type normal
+[NORMAL PROCESS CREATION - VIRTUAL MEMORY]
+Process        : P_SC (PID 103)
+Process size   : 24 KB (24576 bytes)
+Page size      : 4 KB (4096 bytes)
+Page count     : 24 KB / 4 KB = 6 -> needs 6 logical pages (pages 0, 1, 2, 3, 4 and 5).
+
+--- INTERNAL FRAGMENTATION ---
+Logical page 0 : 4096 bytes used (100%)
+Logical page 1 : 4096 bytes used (100%)
+Logical page 2 : 4096 bytes used (100%)
+Logical page 3 : 4096 bytes used (100%)
+Logical page 4 : 4096 bytes used (100%)
+Logical page 5 : 4096 bytes used (100%)
+Total internal fragmentation: 0 bytes wasted.
+Status: page table created without allocating RAM frames (demand paging).
+
+> execute_step --process P_SC --page 0
+[CPU - MEMORY REFERENCE]
+P_SC accesses logical page 0...
+- Page table lookup -> logical page 0 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 0 is missing from RAM!
+- Loading logical page 0 of P_SC into physical frame 0 (dynamic RAM).
+- Page table updated: logical page 0 ---> physical frame 0.
+
+> execute_step --process P_SC --page 1
+[CPU - MEMORY REFERENCE]
+P_SC accesses logical page 1...
+- Page table lookup -> logical page 1 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 1 is missing from RAM!
+- Loading logical page 1 of P_SC into physical frame 1 (dynamic RAM).
+- Page table updated: logical page 1 ---> physical frame 1.
+
+> execute_step --process P_SC --page 2
+[CPU - MEMORY REFERENCE]
+P_SC accesses logical page 2...
+- Page table lookup -> logical page 2 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 2 is missing from RAM!
+- Loading logical page 2 of P_SC into physical frame 2 (dynamic RAM).
+- Page table updated: logical page 2 ---> physical frame 2.
+
+> execute_step --process P_SC --page 3
+[CPU - MEMORY REFERENCE]
+P_SC accesses logical page 3...
+- Page table lookup -> logical page 3 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 3 is missing from RAM!
+- Loading logical page 3 of P_SC into physical frame 3 (dynamic RAM).
+- Page table updated: logical page 3 ---> physical frame 3.
+
+> execute_step --process P_SC --page 0
+[CPU - MEMORY REFERENCE]
+P_SC accesses logical page 0...
+- Page table lookup -> logical page 0 is in physical frame 0 [HIT]
+
+> execute_step --process P_SC --page 4
+[CPU - MEMORY REFERENCE]
+P_SC accesses logical page 4...
+- Page table lookup -> logical page 4 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 4 is missing from RAM!
+RAM is full. Running page replacement (Second Chance):
+- Second chance given (R bit 1->0): P_SC page 0 (frame 0).
+- Second chance given (R bit 1->0): P_SC page 1 (frame 1).
+- Second chance given (R bit 1->0): P_SC page 2 (frame 2).
+- Second chance given (R bit 1->0): P_SC page 3 (frame 3).
+- Victim with R bit 0: logical page 0 of PID 103 (P_SC).
+- Evicting logical page 0 of PID 103 from RAM -> clean, dropped without writing (its bytes are already on disk).
+- Loading logical page 4 of P_SC into physical frame 0 (dynamic RAM).
+- Page table updated: logical page 4 ---> physical frame 0.
+
+> execute_step --process P_SC --page 1
+[CPU - MEMORY REFERENCE]
+P_SC accesses logical page 1...
+- Page table lookup -> logical page 1 is in physical frame 1 [HIT]
+
+> execute_step --process P_SC --page 5
+[CPU - MEMORY REFERENCE]
+P_SC accesses logical page 5...
+- Page table lookup -> logical page 5 is NOT IN RAM!
+
+[PAGE FAULT]: logical page 5 is missing from RAM!
+RAM is full. Running page replacement (Second Chance):
+- Second chance given (R bit 1->0): P_SC page 1 (frame 1).
+- Victim with R bit 0: logical page 2 of PID 103 (P_SC).
+- Evicting logical page 2 of PID 103 from RAM -> clean, dropped without writing (its bytes are already on disk).
+- Loading logical page 5 of P_SC into physical frame 2 (dynamic RAM).
+- Page table updated: logical page 5 ---> physical frame 2.
+
+> memory_status --virtual
+--- VIRTUAL MEMORY AND DYNAMIC RAM (Total: 16 KB - 4 frames of 4 KB) ---
+Replacement algorithm: SECOND_CHANCE | Hits: 5 | Page faults: 19 | Swaps (out/in): 0 / 0
+Frames in use: 4 / 4 (100%)
+Frame 0 : P_SC (PID 103) - logical page 4
+Frame 1 : P_SC (PID 103) - logical page 1
+Frame 2 : P_SC (PID 103) - logical page 5
+Frame 3 : P_SC (PID 103) - logical page 3
+
+Processes in virtual memory:
+- P_SC (PID 103): 24 KB | 6 pages (4 in RAM, 0 in swap) | internal fragmentation: 0 bytes
+Swap area (disk): 0 page(s)
+Total internal fragmentation: 0 bytes
+
